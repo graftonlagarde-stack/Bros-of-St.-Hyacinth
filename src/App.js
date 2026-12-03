@@ -8803,13 +8803,12 @@ function BodyFatPanel({ weights }) {
     api.getBodyFats().then(d => setEntries(d.entries || [])).catch(() => setEntries([]));
   }, []);
 
-  // Pre-fill height and age from the latest measurement (once)
+  // Pre-fill height (only) from the latest measurement, once. Age is entered every time.
   useEffect(() => {
     if (prefilled.current || !entries || entries.length === 0) return;
     const last = entries[entries.length - 1];
     setFt(String(Math.floor(last.heightIn / 12)));
     setInch(String(Math.round((last.heightIn - Math.floor(last.heightIn / 12) * 12) * 100) / 100));
-    setAge(String(last.age));
     prefilled.current = true;
   }, [entries]);
 
@@ -8829,7 +8828,7 @@ function BodyFatPanel({ weights }) {
     try {
       const data = await api.addBodyFat({ heightIn, neckIn: n, waistIn: w, age: a, loggedAt });
       setEntries(data.entries || []);
-      setNeck(""); setWaist(""); setDate(bwTodayStr());
+      setNeck(""); setWaist(""); setAge(""); setDate(bwTodayStr());
     } catch (err) {
       setError(err?.message || "Couldn't save. Try again.");
     } finally { setSaving(false); }
@@ -8942,15 +8941,18 @@ function BodyFatPanel({ weights }) {
         </div>
         <div style={{flex:"1 1 64px",minWidth:64}}>
           <div style={label}>AGE</div>
-          <input type="number" inputMode="numeric" step="1" value={age} placeholder="25"
+          <input type="number" inputMode="numeric" step="1" value={age} placeholder="Age"
             onChange={e => { setAge(e.target.value); setError(""); }} style={{width:"100%",boxSizing:"border-box"}} />
         </div>
-        <div style={{flex:"1 1 140px",minWidth:140}}>
+        <div style={{flex:"1 1 140px",minWidth:0}}>
           <div style={label}>DATE</div>
+          {/* iPhones ignore a date box's width unless its native appearance is reset, which let it spill over the LOG button */}
           <input type="date" value={date} max={bwTodayStr()}
-            onChange={e => { setDate(e.target.value); setError(""); }} style={{width:"100%",boxSizing:"border-box"}} />
+            onChange={e => { setDate(e.target.value); setError(""); }}
+            style={{width:"100%",minWidth:0,maxWidth:"100%",boxSizing:"border-box",display:"block",
+              WebkitAppearance:"none",appearance:"none",height:40,textAlign:"left"}} />
         </div>
-        <button className="btn btn-primary" onClick={save} disabled={saving || !neck || !waist}
+        <button className="btn btn-primary" onClick={save} disabled={saving || !neck || !waist || !age}
           style={{height:40,padding:"0 20px",fontSize:12,letterSpacing:1,whiteSpace:"nowrap"}}>
           {saving ? "…" : "LOG"}
         </button>
