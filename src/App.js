@@ -8574,6 +8574,37 @@ const bwDateToTs = (str) => {
   return new Date(y, (m || 1) - 1, d || 1).getTime();
 };
 
+// One height for every box and LOG button in the Body Weight and Body Fat forms, so
+// they line up on phones and desktops alike (text boxes alone come to ~44px on phones).
+const BW_FIELD_H = 44;
+
+// Date box for the Body Weight / Body Fat forms. The visible box is drawn by the app,
+// styled and sized exactly like the other boxes; the device's own date control sits
+// invisibly on top (clipped to the box), so tapping still opens the native picker.
+// (iPhones draw their date control at their own size, which overflowed the panel.)
+function BwDateField({ value, onChange }) {
+  const [focused, setFocused] = useState(false);
+  const ts = bwDateToTs(value);
+  return (
+    <div style={{position:"relative",height:BW_FIELD_H,width:"100%",boxSizing:"border-box",overflow:"hidden",
+      display:"flex",alignItems:"center",justifyContent:"space-between",gap:8,padding:"0 12px",
+      background: focused ? "rgba(0,16,9,0.96)" : "rgba(0,10,6,0.92)",
+      border:`1px solid ${focused ? "rgba(136,255,0,0.5)" : "rgba(6,51,34,0.9)"}`,
+      borderRadius:"var(--radius)",
+      boxShadow: focused ? "var(--glow-sm), inset 0 0 30px rgba(136,255,0,0.03)" : "inset 0 0 30px rgba(0,0,0,0.6)",
+      color:"var(--text)",fontFamily:"'Rajdhani', sans-serif",fontWeight:500,fontSize:15,transition:"all 0.25s"}}>
+      <span style={{whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}>{isNaN(ts) ? "Select date" : bwFmtDate(ts)}</span>
+      <span aria-hidden="true" style={{color:"var(--muted)",fontSize:13,flexShrink:0}}>▾</span>
+      <input type="date" value={value} max={bwTodayStr()} aria-label="Date"
+        onChange={e => onChange(e.target.value)}
+        onClick={e => { try { e.currentTarget.showPicker && e.currentTarget.showPicker(); } catch (_) {} }}
+        onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}
+        style={{position:"absolute",inset:0,width:"100%",height:"100%",minWidth:0,margin:0,padding:0,border:"none",
+          opacity:0,cursor:"pointer",fontSize:16,boxSizing:"border-box"}} />
+    </div>
+  );
+}
+
 // Small "log today's weight" form shown inside the Progress card when a body weight is needed
 function BodyWeightQuickEntry({ onLog }) {
   const [weight, setWeight] = useState("");
@@ -8679,24 +8710,20 @@ function BodyWeightPanel({ entries, onLog, onDelete }) {
         )}
       </div>
 
-      {/* Log a weigh-in */}
-      <div style={{display:"flex",gap:8,flexWrap:"wrap",alignItems:"flex-end",marginBottom: error ? 8 : 18}}>
-        <div style={{flex:"1 1 110px",minWidth:110}}>
+      {/* Log a weigh-in — weight, date and LOG stay on one row, even on phones */}
+      <div style={{display:"flex",gap:8,flexWrap:"nowrap",alignItems:"flex-end",marginBottom: error ? 8 : 18}}>
+        <div style={{flex:"1 1 0",minWidth:0}}>
           <div style={label}>WEIGHT (LBS)</div>
           <input type="number" inputMode="decimal" step="0.1" value={weight} placeholder="180.0"
             onChange={e => { setWeight(e.target.value); setError(""); }}
-            onKeyDown={e => e.key === "Enter" && save()} style={{width:"100%",boxSizing:"border-box"}} />
+            onKeyDown={e => e.key === "Enter" && save()} style={{width:"100%",boxSizing:"border-box",height:BW_FIELD_H}} />
         </div>
-        <div style={{flex:"1 1 140px",minWidth:0}}>
+        <div style={{flex:"1.4 1 0",minWidth:0}}>
           <div style={label}>DATE</div>
-          {/* iPhones ignore a date box's width unless its native appearance is reset, which let it spill over the LOG button */}
-          <input type="date" value={date} max={bwTodayStr()}
-            onChange={e => { setDate(e.target.value); setError(""); }}
-            style={{width:"100%",minWidth:0,maxWidth:"100%",boxSizing:"border-box",display:"block",
-              WebkitAppearance:"none",appearance:"none",height:40,textAlign:"left"}} />
+          <BwDateField value={date} onChange={v => { setDate(v); setError(""); }} />
         </div>
         <button className="btn btn-primary" onClick={save} disabled={saving || !weight}
-          style={{height:40,padding:"0 20px",fontSize:12,letterSpacing:1,whiteSpace:"nowrap"}}>
+          style={{height:BW_FIELD_H,padding:"0 20px",fontSize:12,letterSpacing:1,whiteSpace:"nowrap",flexShrink:0,justifyContent:"center"}}>
           {saving ? "…" : "LOG"}
         </button>
       </div>
@@ -8926,37 +8953,33 @@ function BodyFatPanel({ weights }) {
           <div style={label}>HEIGHT</div>
           <div style={{display:"flex",gap:6}}>
             <input type="number" inputMode="numeric" step="1" value={ft} placeholder="ft"
-              onChange={e => { setFt(e.target.value); setError(""); }} style={{width:"50%",minWidth:0,boxSizing:"border-box"}} />
+              onChange={e => { setFt(e.target.value); setError(""); }} style={{width:"50%",minWidth:0,boxSizing:"border-box",height:BW_FIELD_H}} />
             <input type="number" inputMode="decimal" step="0.25" value={inch} placeholder="in"
-              onChange={e => { setInch(e.target.value); setError(""); }} style={{width:"50%",minWidth:0,boxSizing:"border-box"}} />
+              onChange={e => { setInch(e.target.value); setError(""); }} style={{width:"50%",minWidth:0,boxSizing:"border-box",height:BW_FIELD_H}} />
           </div>
         </div>
         <div style={{flex:"1 1 80px",minWidth:80}}>
           <div style={label}>NECK (IN)</div>
           <input type="number" inputMode="decimal" step="0.25" value={neck} placeholder="15.5"
-            onChange={e => { setNeck(e.target.value); setError(""); }} style={{width:"100%",boxSizing:"border-box"}} />
+            onChange={e => { setNeck(e.target.value); setError(""); }} style={{width:"100%",boxSizing:"border-box",height:BW_FIELD_H}} />
         </div>
         <div style={{flex:"1 1 80px",minWidth:80}}>
           <div style={label}>WAIST (IN)</div>
           <input type="number" inputMode="decimal" step="0.25" value={waist} placeholder="33"
             onChange={e => { setWaist(e.target.value); setError(""); }}
-            onKeyDown={e => e.key === "Enter" && save()} style={{width:"100%",boxSizing:"border-box"}} />
+            onKeyDown={e => e.key === "Enter" && save()} style={{width:"100%",boxSizing:"border-box",height:BW_FIELD_H}} />
         </div>
         <div style={{flex:"1 1 64px",minWidth:64}}>
           <div style={label}>AGE</div>
           <input type="number" inputMode="numeric" step="1" value={age} placeholder="Age"
-            onChange={e => { setAge(e.target.value); setError(""); }} style={{width:"100%",boxSizing:"border-box"}} />
+            onChange={e => { setAge(e.target.value); setError(""); }} style={{width:"100%",boxSizing:"border-box",height:BW_FIELD_H}} />
         </div>
         <div style={{flex:"1 1 140px",minWidth:0}}>
           <div style={label}>DATE</div>
-          {/* iPhones ignore a date box's width unless its native appearance is reset, which let it spill over the LOG button */}
-          <input type="date" value={date} max={bwTodayStr()}
-            onChange={e => { setDate(e.target.value); setError(""); }}
-            style={{width:"100%",minWidth:0,maxWidth:"100%",boxSizing:"border-box",display:"block",
-              WebkitAppearance:"none",appearance:"none",height:40,textAlign:"left"}} />
+          <BwDateField value={date} onChange={v => { setDate(v); setError(""); }} />
         </div>
         <button className="btn btn-primary" onClick={save} disabled={saving || !neck || !waist || !age}
-          style={{height:40,padding:"0 20px",fontSize:12,letterSpacing:1,whiteSpace:"nowrap"}}>
+          style={{height:BW_FIELD_H,padding:"0 20px",fontSize:12,letterSpacing:1,whiteSpace:"nowrap",flexShrink:0,justifyContent:"center"}}>
           {saving ? "…" : "LOG"}
         </button>
       </div>
