@@ -510,6 +510,19 @@ async function initDb() {
       UNIQUE(user_id, logged_at)
     );
 
+    -- Body fat measurements (U.S. Navy method inputs). The percentage is computed in the app.
+    CREATE TABLE IF NOT EXISTS body_fat_logs (
+      id         SERIAL PRIMARY KEY,
+      user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      height_in  NUMERIC(5,2) NOT NULL,
+      neck_in    NUMERIC(5,2) NOT NULL,
+      waist_in   NUMERIC(5,2) NOT NULL,
+      age        INTEGER NOT NULL,
+      logged_at  BIGINT NOT NULL,  -- start of the day the measurement applies to (client local midnight, ms)
+      created_at BIGINT NOT NULL DEFAULT (EXTRACT(EPOCH FROM NOW()) * 1000)::BIGINT,
+      UNIQUE(user_id, logged_at)
+    );
+
     CREATE TABLE IF NOT EXISTS messages (
       id               SERIAL PRIMARY KEY,
       user_id          INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -1515,6 +1528,74 @@ app.delete("/api/bodyweight/:id", requireAuth, async (req, res) => {
     res.json({ entries: await getBodyWeightLogs(req.userId) });
   } catch (err) {
     console.error("DELETE /api/bodyweight/:id:", err);
+    res.status(500).json({ error: "Server error" });
+  }
+});
+
+// ── Body fat (U.S. Navy method inputs) ────────────────────────────────────────
+async function getBodyFatLogs(userId) {
+  const { rows } = await db.query(
+    "SELECT id, height_in, neck_in, waist_in, age, logged_at FROM body_fat_logs WHERE user_id = $1 ORDER BY logged_at ASC, id ASC",
+    [userId]
+  );
+  return rows.map(r => ({
+    id: Number(r.id), heightIn: Number(r.height_in), neckIn: Number(r.neck_in),
+    waistIn: Number(r.waist_in), age: Number(r.age), loggedAt: Number(r.logged_at),
+  }));
+}
+
+// GET /api/bodyfat — the caller's body fat measurements, oldest first
+app.get("/api/bodyfat", requireAuth, async (req, res) => {
+  try {
+    res.json({ entries: await getBodyFatLogs(req.userId) });
+  } catch (err) {
+    console.error("GET /api/bodyfat:", err);
+    res.status(500).json({ error: "Server error" });
+  }
+});
+
+// POST /api/bodyfat — log a measurement (one per day; logging the same day replaces it)
+app.post("/api/bodyfat", requireAuth, async (req, res) => {
+  try {
+    const heightIn = Number(req.body.heightIn);
+    const neckIn   = Number(req.body.neckIn);
+    const waistIn  = Number(req.body.waistIn);
+    const age      = Number(req.body.age);
+    const loggedAt = Number(req.body.loggedAt);
+    if (!Number.isFinite(heightIn) || heightIn < 48 || heightIn > 96)
+      return res.status(400).json({ error: "Enter a height between 4 ft and 8 ft." });
+    if (!Number.isFinite(neckIn) || neckIn < 8 || neckIn > 30)
+      return res.status(400).json({ error: "Enter a neck measurement between 8 and 30 inches." });
+    if (!Number.isFinite(waistIn) || waistIn < 18 || waistIn > 80)
+      return res.status(400).json({ error: "Enter a waist measurement between 18 and 80 inches." });
+    if (waistIn <= neckIn)
+      return res.status(400).json({ error: "Waist must be larger than neck." });
+    if (!Number.isInteger(age) || age < 13 || age > 100)
+      return res.status(400).json({ error: "Enter an age between 13 and 100." });
+    if (!Number.isFinite(loggedAt) || loggedAt <= 0 || loggedAt > Date.now() + 36 * 60 * 60 * 1000)
+      return res.status(400).json({ error: "Invalid date." });
+    const r2 = (v) => Math.round(v * 100) / 100;
+    await db.query(`
+      INSERT INTO body_fat_logs (user_id, height_in, neck_in, waist_in, age, logged_at, created_at)
+      VALUES ($1, $2, $3, $4, $5, $6, $7)
+      ON CONFLICT (user_id, logged_at) DO UPDATE
+        SET height_in = EXCLUDED.height_in, neck_in = EXCLUDED.neck_in,
+            waist_in = EXCLUDED.waist_in, age = EXCLUDED.age
+    `, [req.userId, r2(heightIn), r2(neckIn), r2(waistIn), age, Math.floor(loggedAt), Date.now()]);
+    res.json({ entries: await getBodyFatLogs(req.userId) });
+  } catch (err) {
+    console.error("POST /api/bodyfat:", err);
+    res.status(500).json({ error: "Server error" });
+  }
+});
+
+// DELETE /api/bodyfat/:id — remove one of the caller's measurements
+app.delete("/api/bodyfat/:id", requireAuth, async (req, res) => {
+  try {
+    await db.query("DELETE FROM body_fat_logs WHERE id = $1 AND user_id = $2", [req.params.id, req.userId]);
+    res.json({ entries: await getBodyFatLogs(req.userId) });
+  } catch (err) {
+    console.error("DELETE /api/bodyfat/:id:", err);
     res.status(500).json({ error: "Server error" });
   }
 });
