@@ -8687,10 +8687,13 @@ function BodyWeightPanel({ entries, onLog, onDelete }) {
             onChange={e => { setWeight(e.target.value); setError(""); }}
             onKeyDown={e => e.key === "Enter" && save()} style={{width:"100%",boxSizing:"border-box"}} />
         </div>
-        <div style={{flex:"1 1 140px",minWidth:140}}>
+        <div style={{flex:"1 1 140px",minWidth:0}}>
           <div style={label}>DATE</div>
+          {/* iPhones ignore a date box's width unless its native appearance is reset, which let it spill over the LOG button */}
           <input type="date" value={date} max={bwTodayStr()}
-            onChange={e => { setDate(e.target.value); setError(""); }} style={{width:"100%",boxSizing:"border-box"}} />
+            onChange={e => { setDate(e.target.value); setError(""); }}
+            style={{width:"100%",minWidth:0,maxWidth:"100%",boxSizing:"border-box",display:"block",
+              WebkitAppearance:"none",appearance:"none",height:40,textAlign:"left"}} />
         </div>
         <button className="btn btn-primary" onClick={save} disabled={saving || !weight}
           style={{height:40,padding:"0 20px",fontSize:12,letterSpacing:1,whiteSpace:"nowrap"}}>
