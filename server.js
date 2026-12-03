@@ -2707,7 +2707,7 @@ app.get("/api/chapters/:id/community-users", requireAuth, async (req, res) => {
     const result = users.map(u => {
       const prMap = {};
       for (const [exercise, value] of Object.entries(u.prs || {})) prMap[exercise] = Number(value);
-      return { name: displayName(u), avatarUrl: u.avatar_url || null, prs: prMap };
+      return { id: Number(u.id), name: displayName(u), avatarUrl: u.avatar_url || null, prs: prMap };
     });
     return res.json(result);
   } catch (err) {
