@@ -3123,11 +3123,34 @@ const css = `
       drop-shadow(0 0 20px rgba(0,255,100,0.6))
       drop-shadow(0 0 40px rgba(0,200,80,0.3));
     transition: all 0.2s;
-    animation: energyBeat 3.5s ease-in-out infinite;
     position: relative; z-index: 1;
     -webkit-appearance: none;
     appearance: none;
+    --pb-border: 1px;
   }
+  /* Play button pulse: instead of animating box-shadow (repainted every frame), the
+     resting glow (::before) and the peak glow (::after) of the old energyBeat keyframes
+     are drawn once and cross-faded with opacity. Each layer covers the button's border
+     box with a transparent border of the same width, so its outer glow starts where the
+     button's edge is and its inner glow sits inside the border, as box-shadow did. */
+  .play-btn::before,
+  .play-btn::after {
+    content: ''; position: absolute; inset: calc(-1 * var(--pb-border));
+    border: var(--pb-border) solid transparent; border-radius: 50%;
+    pointer-events: none; z-index: -1;
+    animation: 3.5s ease-in-out infinite;
+    will-change: opacity;
+  }
+  .play-btn::before {
+    box-shadow: 0 0 20px rgba(136,255,0,0.2), inset 0 0 40px rgba(0,255,180,0.03);
+    animation-name: orbPulseRest;
+  }
+  .play-btn::after {
+    box-shadow: 0 0 40px rgba(0,255,180,0.45), inset 0 0 60px rgba(0,255,180,0.07);
+    animation-name: orbPulsePeak;
+  }
+  .play-btn:disabled::before,
+  .play-btn:disabled::after { animation: none; opacity: 0; }
   .play-btn:hover {
     filter:
       drop-shadow(0 0 16px #00ff88)
@@ -3470,6 +3493,7 @@ const css = `
     }
 
     /* ── Remove ALL borders from audio control buttons (the "rounded squares") ── */
+    .play-btn { --pb-border: 0px; }
     .ctrl-btn, .play-btn {
       border: none !important;
       font-variant-emoji: text !important;
