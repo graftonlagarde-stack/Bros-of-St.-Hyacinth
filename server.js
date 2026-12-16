@@ -25,6 +25,7 @@
 
 require("dotenv").config();
 const express   = require("express");
+const compression = require("compression");
 const cors      = require("cors");
 const rateLimit = require("express-rate-limit");
 const path     = require("path");
@@ -753,6 +754,9 @@ async function initDb() {
 }
 
 // ── Middleware ─────────────────────────────────────────────────────────────────
+// Gzip text replies (JSON, HTML, JS). Videos, images and audio are already
+// compressed formats, so compression() leaves them alone.
+app.use(compression());
 app.use(cors({ origin: true, credentials: true }));
 app.use(express.json({ limit: "2mb" }));
 
