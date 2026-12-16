@@ -2582,16 +2582,30 @@ const css = `
     background: radial-gradient(circle at 38% 35%,
       #eeff88 0%, #aaff00 15%, #66dd00 35%, #009900 60%, #001a00 100%
     );
-    box-shadow:
-      0 0 30px #aaff00cc,
-      0 0 60px #88ff0099,
-      0 0 100px #44cc0066,
-      0 0 160px #22880033,
-      inset 0 0 40px rgba(255,255,255,0.25),
-      inset -15px -15px 50px rgba(0,0,0,0.4);
-    animation: orbPulse 3s ease-in-out infinite;
+    /* The one shadow that stays the same through the pulse. It was last in the old list,
+       so it was drawn beneath the others, as it is here beneath the two glow layers. */
+    box-shadow: inset -15px -15px 50px rgba(0,0,0,0.4);
   }
-  .xbox-orb::after { display: none; }
+  /* Orb pulse: instead of animating box-shadow (a large blur repainted every frame),
+     the resting glow (::before) and the peak glow (::after) are drawn once and
+     cross-faded with opacity, which the graphics chip handles. */
+  .xbox-orb::before,
+  .xbox-orb::after {
+    content: ''; position: absolute; inset: 0; border-radius: 50%;
+    pointer-events: none;
+    animation: 3s ease-in-out infinite;
+    will-change: opacity;
+  }
+  .xbox-orb::before {
+    box-shadow: 0 0 30px #aaff00cc, 0 0 60px #88ff0099, 0 0 100px #44cc0066, 0 0 160px #22880033, inset 0 0 40px rgba(255,255,255,0.25);
+    animation-name: orbPulseRest;
+  }
+  .xbox-orb::after {
+    box-shadow: 0 0 50px #ccff00ee, 0 0 90px #aaff00bb, 0 0 140px #66ee0088, 0 0 200px #33990044, inset 0 0 55px rgba(255,255,255,0.35);
+    animation-name: orbPulsePeak;
+  }
+  @keyframes orbPulseRest { 0%,100% { opacity: 1; } 50% { opacity: 0; } }
+  @keyframes orbPulsePeak { 0%,100% { opacity: 0; } 50% { opacity: 1; } }
   .xbox-bubble {
     position: absolute; border-radius: 50%;
     z-index: 4;
