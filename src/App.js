@@ -3600,6 +3600,26 @@ function VideoSource({ name }) {
     : <source src={PR + name + ".webm"} type="video/webm" />;
 }
 
+// Runs onShow / onHide at the moment `visible` flips (never on first render).
+// Replaces the per-frame requestAnimationFrame polling the backdrops used to do.
+function useVisibilityChange(visible, onShow, onHide) {
+  const wasRef  = useRef(visible);
+  const showRef = useRef(onShow); showRef.current = onShow;
+  const hideRef = useRef(onHide); hideRef.current = onHide;
+  useEffect(() => {
+    if (visible && !wasRef.current) showRef.current?.();
+    else if (!visible && wasRef.current) hideRef.current?.();
+    wasRef.current = visible;
+  }, [visible]);
+}
+
+// onPlay handler for backdrop videos: an autoplaying video whose page isn't open
+// is paused straight away, so hidden pages don't decode video in the background.
+// The page's own show logic restarts it from frame 0 when the page opens.
+const pauseIfHidden = (visibleRef) => (e) => {
+  if (!visibleRef.current) e.currentTarget.pause();
+};
+
 // For Safari (MOV path): drives a canvas that draws from an opacity:0 video element.
 // The video must be visible in the DOM (opacity:0, not display:none) for Safari to
 // continue decoding frames. The canvas receives the correctly composited output.
@@ -3681,24 +3701,9 @@ function VideoBackdrop({ visible, isMobile, fullH = false, src, worldX, worldY, 
   }, [visible]);
 
   // Restart from frame 0 each time the page opens, pause when it closes
-  useEffect(() => {
-    let wasVisible = visibleRef.current;
-    let rafId;
-    const tick = () => {
-      rafId = requestAnimationFrame(tick);
-      const isVisible = visibleRef.current;
-      if (isVisible && !wasVisible) {
-        const vid = videoRef.current;
-        if (vid) { vid.currentTime = 0; vid.play().catch(() => {}); }
-      } else if (!isVisible && wasVisible) {
-        const vid = videoRef.current;
-        if (vid) vid.pause();
-      }
-      wasVisible = isVisible;
-    };
-    tick();
-    return () => cancelAnimationFrame(rafId);
-  }, []);
+  useVisibilityChange(visible,
+    () => { const vid = videoRef.current; if (vid) { vid.currentTime = 0; vid.play().catch(() => {}); } },
+    () => { const vid = videoRef.current; if (vid) vid.pause(); });
 
   const calcPos = useCallback(() => {
     const vid = videoRef.current;
@@ -3736,7 +3741,8 @@ function VideoBackdrop({ visible, isMobile, fullH = false, src, worldX, worldY, 
       {elStyle && (<>
         <video
           ref={videoRef}
-          autoPlay muted loop playsInline
+          autoPlay muted loop playsInline preload="auto"
+          onPlay={pauseIfHidden(visibleRef)}
           onLoadedMetadata={() => { calcPos(); onMetadata?.(); }}
           style={{
             ...elStyle,
@@ -4176,24 +4182,9 @@ function RuleBackdropPR({ visible = false, isMobile = false }) {
   }, [visible]);
 
   // Restart statue video from frame 0 on page re-open, pause on close
-  useEffect(() => {
-    let wasVisible = visibleRef.current;
-    let rafId;
-    const tick = () => {
-      rafId = requestAnimationFrame(tick);
-      const isVisible = visibleRef.current;
-      if (isVisible && !wasVisible) {
-        const vid = videoRef.current;
-        if (vid) { vid.currentTime = 0; vid.play().catch(() => {}); }
-      } else if (!isVisible && wasVisible) {
-        const vid = videoRef.current;
-        if (vid) vid.pause();
-      }
-      wasVisible = isVisible;
-    };
-    tick();
-    return () => cancelAnimationFrame(rafId);
-  }, []);
+  useVisibilityChange(visible,
+    () => { const vid = videoRef.current; if (vid) { vid.currentTime = 0; vid.play().catch(() => {}); } },
+    () => { const vid = videoRef.current; if (vid) vid.pause(); });
 
   const calcPos = useCallback(() => {
     const vid = videoRef.current;
@@ -4420,7 +4411,7 @@ function RuleBackdropPR({ visible = false, isMobile = false }) {
       {pos && <>
         <img src={PR+"statue_halo.png"} alt=""
           style={{ position:"absolute", left:pos.left, top:pos.top, width:pos.width, height:pos.height, zIndex:1, pointerEvents:"none" }} />
-        <video ref={videoRef} autoPlay muted loop playsInline onLoadedMetadata={calcPos}
+        <video ref={videoRef} autoPlay muted loop playsInline preload="auto" onPlay={pauseIfHidden(visibleRef)} onLoadedMetadata={calcPos}
           style={{ position:"absolute", left:pos.left, top:pos.top, width:pos.width, height:pos.height, zIndex:2, opacity: !needsCanvasForAlpha ? 1 : 0 }}>
           <VideoSource name="Mary_Statue" />
         </video>
@@ -4454,36 +4445,27 @@ function AudioFigureBackdropPR({ visible = false, isMobile = false }) {
     return () => clearTimeout(t);
   }, [visible]);
 
-  // Mirror original's wasVisible pattern: when page re-opens, restart intro; pause when it closes
-  useEffect(() => {
-    let wasVisible = visibleRef.current;
-    let rafId;
-    const tick = () => {
-      rafId = requestAnimationFrame(tick);
-      const isVisible = visibleRef.current;
-      if (isVisible && !wasVisible) {
-        // Page just opened — restart from intro
-        swappedRef.current = false;
-        if (introRef.current) {
-          introRef.current.style.display = "block";
-          introRef.current.currentTime = 0;
-          introRef.current.play().catch(() => {});
-        }
-        if (idleRef.current) {
-          idleRef.current.style.display = "none";
-          idleRef.current.pause();
-          idleRef.current.currentTime = 0;
-        }
-      } else if (!isVisible && wasVisible) {
-        // Page closed — pause both to stop decoding
-        if (introRef.current) introRef.current.pause();
-        if (idleRef.current) idleRef.current.pause();
+  // When page re-opens, restart intro; pause when it closes
+  useVisibilityChange(visible,
+    () => {
+      // Page just opened — restart from intro
+      swappedRef.current = false;
+      if (introRef.current) {
+        introRef.current.style.display = "block";
+        introRef.current.currentTime = 0;
+        introRef.current.play().catch(() => {});
       }
-      wasVisible = isVisible;
-    };
-    tick();
-    return () => cancelAnimationFrame(rafId);
-  }, []);
+      if (idleRef.current) {
+        idleRef.current.style.display = "none";
+        idleRef.current.pause();
+        idleRef.current.currentTime = 0;
+      }
+    },
+    () => {
+      // Page closed — pause both to stop decoding
+      if (introRef.current) introRef.current.pause();
+      if (idleRef.current) idleRef.current.pause();
+    });
 
 
   // Cross — Three.js only runs on Safari (GLB path). On WebM path the cross PNG handles it.
@@ -4611,32 +4593,6 @@ function AudioFigureBackdropPR({ visible = false, isMobile = false }) {
     };
   }, []);
 
-  // wasVisible RAF loop — detects page re-entry and restarts intro
-  useEffect(() => {
-    let wasVisible = visibleRef.current;
-    let rafId;
-    const tick = () => {
-      rafId = requestAnimationFrame(tick);
-      const isVisible = visibleRef.current;
-      if (isVisible && !wasVisible) {
-        swappedRef.current = false;
-        if (introRef.current) {
-          introRef.current.style.display = "block";
-          introRef.current.currentTime = 0;
-          introRef.current.play().catch(() => {});
-        }
-        if (idleRef.current) {
-          idleRef.current.style.display = "none";
-          idleRef.current.pause();
-          idleRef.current.currentTime = 0;
-        }
-      }
-      wasVisible = isVisible;
-    };
-    tick();
-    return () => cancelAnimationFrame(rafId);
-  }, []);
-
   const calcPos = useCallback(() => {
     const vid = introRef.current;
     const aspect = (vid?.videoWidth && vid?.videoHeight) ? vid.videoWidth / vid.videoHeight : 1;
@@ -4693,15 +4649,16 @@ function AudioFigureBackdropPR({ visible = false, isMobile = false }) {
 
   // Flickering drop-shadow — mirrors the original glitter opacity animation.
   // Fully suspends (no RAF) when page is not visible, restarts on re-entry.
+  const flickerRef = useRef({ rafId: null, start: null, running: false });
   useEffect(() => {
-    let rafId = null;
-    let start = null;
-    let running = false;
+    const f = flickerRef.current;
+    if (!visible || f.running) return;
 
     const tick = (now) => {
-      if (!visibleRef.current) { rafId = null; running = false; return; }
-      rafId = requestAnimationFrame(tick);
-      if (!start) start = now;
+      if (!visibleRef.current) { f.rafId = null; f.running = false; return; }
+      f.rafId = requestAnimationFrame(tick);
+      if (!f.start) f.start = now;
+      const start = f.start;
       const t = (now - start) / 1000;
       const intensity = 0.88
         + Math.sin(t * 4.1)  * 0.08
@@ -4719,30 +4676,13 @@ function AudioFigureBackdropPR({ visible = false, isMobile = false }) {
       }
     };
 
-    // Start/stop based on page visibility via wasVisible pattern
-    let wasVisible = visibleRef.current;
-    const watchId = requestAnimationFrame(function watch(now) {
-      requestAnimationFrame(watch);
-      const isVisible = visibleRef.current;
-      if (isVisible && !wasVisible && !running) {
-        // Page just opened — start the flicker loop
-        running = true;
-        start = null;
-        rafId = requestAnimationFrame(tick);
-      }
-      if (isVisible && !running && !rafId) {
-        // Initial start if page is already visible on mount
-        running = true;
-        start = null;
-        rafId = requestAnimationFrame(tick);
-      }
-      wasVisible = isVisible;
-    });
-
-    return () => {
-      cancelAnimationFrame(watchId);
-      if (rafId) cancelAnimationFrame(rafId);
-    };
+    // Page opened (or visible on mount) — start the flicker loop; it stops itself when hidden
+    f.running = true;
+    f.start = null;
+    f.rafId = requestAnimationFrame(tick);
+  }, [visible]);
+  useEffect(() => () => {
+    if (flickerRef.current.rafId) cancelAnimationFrame(flickerRef.current.rafId);
   }, []);
 
   // Safari canvas — draws from whichever video is currently active
@@ -4795,12 +4735,12 @@ function AudioFigureBackdropPR({ visible = false, isMobile = false }) {
           }} />
       )}
       {AUDIO_VID_STYLE && <>
-        <video ref={introRef} autoPlay muted playsInline
+        <video ref={introRef} autoPlay muted playsInline preload="auto" onPlay={pauseIfHidden(visibleRef)}
           onLoadedMetadata={calcPos} onEnded={handleIntroEnded}
           style={{...AUDIO_VID_STYLE, display: "block", opacity: !needsCanvasForAlpha ? 1 : 0}}>
           <VideoSource name="Praying_Intro" />
         </video>
-        <video ref={idleRef} muted loop playsInline
+        <video ref={idleRef} muted loop playsInline preload="auto" onPlay={pauseIfHidden(visibleRef)}
           onLoadedMetadata={calcPos}
           style={{...AUDIO_VID_STYLE, display: "none", opacity: !needsCanvasForAlpha ? 1 : 0}}>
           <VideoSource name="Praying_Idle" />
@@ -4830,34 +4770,25 @@ function WorkoutFigureBackdropPR({ visible = false, isMobile = false }) {
     return () => clearTimeout(t);
   }, [visible]);
 
-  // Mirror original wasVisible pattern — restart intro on page re-entry, pause on close
-  useEffect(() => {
-    let wasVisible = visibleRef.current;
-    let rafId;
-    const tick = () => {
-      rafId = requestAnimationFrame(tick);
-      const isVisible = visibleRef.current;
-      if (isVisible && !wasVisible) {
-        swappedRef.current = false;
-        if (introRef.current) {
-          introRef.current.style.display = "block";
-          introRef.current.currentTime = 0;
-          introRef.current.play().catch(() => {});
-        }
-        if (loopRef.current) {
-          loopRef.current.style.display = "none";
-          loopRef.current.pause();
-          loopRef.current.currentTime = 0;
-        }
-      } else if (!isVisible && wasVisible) {
-        if (introRef.current) introRef.current.pause();
-        if (loopRef.current) loopRef.current.pause();
+  // Restart intro on page re-entry, pause on close
+  useVisibilityChange(visible,
+    () => {
+      swappedRef.current = false;
+      if (introRef.current) {
+        introRef.current.style.display = "block";
+        introRef.current.currentTime = 0;
+        introRef.current.play().catch(() => {});
       }
-      wasVisible = isVisible;
-    };
-    tick();
-    return () => cancelAnimationFrame(rafId);
-  }, []);
+      if (loopRef.current) {
+        loopRef.current.style.display = "none";
+        loopRef.current.pause();
+        loopRef.current.currentTime = 0;
+      }
+    },
+    () => {
+      if (introRef.current) introRef.current.pause();
+      if (loopRef.current) loopRef.current.pause();
+    });
 
   const calcPos = useCallback(() => {
     const vid = introRef.current;
@@ -4930,12 +4861,12 @@ function WorkoutFigureBackdropPR({ visible = false, isMobile = false }) {
       pointerEvents: "none", zIndex: -1, opacity, transition: "opacity 0.5s ease",
     }}>
       {VID_STYLE && <>
-        <video ref={introRef} autoPlay muted playsInline
+        <video ref={introRef} autoPlay muted playsInline preload="auto" onPlay={pauseIfHidden(visibleRef)}
           onLoadedMetadata={calcPos} onEnded={handleIntroEnded}
           style={{...VID_STYLE, display: "block", opacity: !needsCanvasForAlpha ? 1 : 0}}>
           <VideoSource name="Idle_To_Push_Up" />
         </video>
-        <video ref={loopRef} muted loop playsInline
+        <video ref={loopRef} muted loop playsInline preload="auto" onPlay={pauseIfHidden(visibleRef)}
           onLoadedMetadata={calcPos}
           style={{...VID_STYLE, display: "none", opacity: !needsCanvasForAlpha ? 1 : 0}}>
           <VideoSource name="Push_Up" />
