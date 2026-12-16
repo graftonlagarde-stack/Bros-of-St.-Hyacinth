@@ -1,6 +1,9 @@
 import { useState, useEffect, useLayoutEffect, useRef, useMemo, useCallback } from "react";
 import { createPortal } from "react-dom";
 import DailyIframe from "@daily-co/daily-js";
+import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend } from "recharts";
+import * as THREE from "three";
+import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader";
 
 // ─── POLLING HOOK ─────────────────────────────────────────────────────────────
 // Runs a callback at a fixed interval, pausing when the tab is hidden.
@@ -118,9 +121,6 @@ function urlBase64ToUint8Array(base64String) {
   for (let i = 0; i < raw.length; i++) output[i] = raw.charCodeAt(i);
   return output;
 }
-import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend } from "recharts";
-import * as THREE from "three";
-import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader";
 
 
 // ─── STORAGE HELPERS ──────────────────────────────────────────────────────────
