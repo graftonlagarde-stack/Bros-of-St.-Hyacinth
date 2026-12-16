@@ -10734,9 +10734,14 @@ function ParticipantBubble({ participant, size, isSpeaking, sphereOverlay, video
           {/* Invisible ref for core — same path, used for sync */}
           <path ref={waveCoreRef} fill="none" stroke="none"/>
         </svg>
+        {/* Glow — its own layer so the call screen's edges don't cut it off. "fixed" with no
+            top/left keeps it exactly where the bubble is (centred like it) while letting it
+            reach past the call area, so it fades out instead of stopping at the side panels. */}
+        <div aria-hidden="true" style={{position:"fixed",width:size,height:size,borderRadius:"50%",
+          boxShadow:glow,transition:"box-shadow 0.4s ease",pointerEvents:"none"}} />
         {/* Bubble itself */}
         <div style={{width:size,height:size,borderRadius:"50%",overflow:"hidden",position:"relative",
-          boxShadow:glow,transition:"box-shadow 0.4s ease",background:"var(--surface2)",flexShrink:0}}>
+          background:"var(--surface2)",flexShrink:0}}>
           <video ref={registerRef} autoPlay playsInline muted={false}
             style={{position:"absolute",inset:0,width:"100%",height:"100%",objectFit:"cover",
               display:showVideo?"block":"none"}} />
