@@ -3063,8 +3063,8 @@ app.post("/api/meetings", requireAuth, async (req, res) => {
     if (process.env.DAILY_API_KEY) {
       const expiry = Math.floor((scheduledAt + 3600000) / 1000);
       const room = await dailyRequest("POST", "/rooms", {
+        privacy: "private", // only people holding an invitee's pass can enter (a room-level field, not a property)
         properties: {
-          privacy:           "private", // only people holding an invitee's pass can enter
           exp:               expiry,
           enable_prejoin_ui: false,
           start_video_off:   true,
@@ -3260,8 +3260,8 @@ app.post("/api/meetings/:id/token", requireAuth, async (req, res) => {
       try {
         await dailyRequest("POST", "/rooms", {
           name: roomName,
+          privacy: "private",
           properties: {
-            privacy:           "private",
             exp:               Math.floor((Number(meeting.scheduled_at) + 3600000) / 1000),
             enable_prejoin_ui: false,
             start_video_off:   true,
