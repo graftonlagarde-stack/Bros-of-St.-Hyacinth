@@ -2460,7 +2460,8 @@ const css = `
       rgba(0,0,0,0.07) 0px, rgba(0,0,0,0.07) 1px,
       transparent 1px, transparent 5px
     );
-    animation: scanline 0.08s steps(1) infinite;
+    /* No animation: the old "scanline 0.08s steps(1)" never moved (steps(1) holds the
+       first keyframe, 0 0), so it only made Chrome re-check a full-screen layer 12x a second. */
   }
 
   /* ── 3D PERSPECTIVE GRID ── */
