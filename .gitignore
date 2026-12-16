@@ -22,3 +22,6 @@ npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
 public/audio/
+
+# Secrets (sign-in key etc.) live in Railway, never in Git
+.env

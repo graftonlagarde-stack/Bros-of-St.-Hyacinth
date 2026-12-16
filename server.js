@@ -45,7 +45,29 @@ const zlib        = require("zlib");
 
 const app        = express();
 const PORT       = process.env.PORT || 4000;
-const JWT_SECRET = process.env.JWT_SECRET || "CHANGE_THIS_IN_ENV";
+// The key that signs sign-ins. It must be a long random value set in Railway's
+// variables. Two earlier values were published in the public GitHub repository, so
+// they are refused (recognized by fingerprint). If the key is missing or refused, the
+// server still runs, with a random key made at startup: everyone stays signed in until
+// the server restarts, and nobody can forge a sign-in.
+const LEAKED_JWT_SECRET_FINGERPRINTS = new Set([
+  "68b9f3fb47212d934194cdc4c285b3bcc559d0346267ec58d8a0fe7e015a29fb",
+  "8d6a90dfc998798aef0638c94194ff18feed7c3a48f82b183cbffb2ef6f4c54a",
+]);
+const JWT_SECRET = (() => {
+  const crypto = require("crypto");
+  const configured = process.env.JWT_SECRET || "";
+  const fingerprint = crypto.createHash("sha256").update(configured).digest("hex");
+  if (configured.length >= 32 && !LEAKED_JWT_SECRET_FINGERPRINTS.has(fingerprint)) return configured;
+  console.error(
+    "⚠ JWT_SECRET is " + (configured ? (LEAKED_JWT_SECRET_FINGERPRINTS.has(fingerprint) ? "a published value" : "too short (needs 32+ characters)") : "not set") +
+    ". Using a temporary random key: members will be signed out whenever the server restarts. Set a new JWT_SECRET in Railway."
+  );
+  return crypto.randomBytes(48).toString("hex");
+})();
+if (!process.env.TURNSTILE_SECRET_KEY) {
+  console.warn("⚠ TURNSTILE_SECRET_KEY is not set: the sign-up CAPTCHA is not being checked.");
+}
 
 // ── Cloudinary ────────────────────────────────────────────────────────────────
 cloudinary.config({
@@ -160,12 +182,16 @@ async function deleteCloudinaryAsset(publicId, mimeType) {
 }
 
 // Deletes every Cloudinary file attached to a message row (main + extra attachments).
+// Only files in the chat upload folder are deleted with a message. Any other file a
+// message names (profile photos, Bible audio) is left alone; if nothing else uses it,
+// the regular orphan cleanup removes it as before.
 async function deleteMessageMedia(row) {
-  if (row.media_public_id) await deleteCloudinaryAsset(row.media_public_id, row.media_type);
+  const isChatUpload = (id) => typeof id === "string" && id.startsWith("bros-of-st-hyacinth/");
+  if (isChatUpload(row.media_public_id)) await deleteCloudinaryAsset(row.media_public_id, row.media_type);
   if (row.media_extra) {
     let extras = [];
     try { extras = JSON.parse(row.media_extra) || []; } catch (_) {}
-    for (const m of extras) if (m && m.publicId) await deleteCloudinaryAsset(m.publicId, m.type);
+    for (const m of extras) if (m && isChatUpload(m.publicId)) await deleteCloudinaryAsset(m.publicId, m.type);
   }
 }
 
@@ -600,6 +626,10 @@ async function initDb() {
     );
   `);
   await db.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS role TEXT NOT NULL DEFAULT 'user';`);
+  // Raised on every password reset; sign-ins issued before it no longer work
+  await db.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS token_version INTEGER NOT NULL DEFAULT 0;`);
+  // True while this invitee is in the meeting's call (so a leave only counts once, and only for someone who joined)
+  await db.query(`ALTER TABLE meeting_invitees ADD COLUMN IF NOT EXISTS in_call BOOLEAN NOT NULL DEFAULT FALSE;`);
   await db.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS avatar_url TEXT;`);
   await db.query(`ALTER TABLE meetings ADD COLUMN IF NOT EXISTS join_count INTEGER NOT NULL DEFAULT 0;`);
   await db.query(`ALTER TABLE meetings ADD COLUMN IF NOT EXISTS active_participants INTEGER NOT NULL DEFAULT 0;`);
@@ -788,22 +818,48 @@ if (fs.existsSync(buildDir)) {
   console.warn("No /build folder found — run npm run build to generate it.");
 }
 
-// ── Auth helpers ───────────────────────────────────────────────────────────────
-const signToken = (userId) =>
-  jwt.sign({ sub: userId }, JWT_SECRET, { expiresIn: "90d" });
+// Limiter for "resend verification email" — 5 per 15 minutes per IP (kept separate
+// from authLimiter so resends don't use up sign-in attempts)
+const resendLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 5,
+  message: { error: "Too many attempts. Please try again in 15 minutes." },
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+const RESEND_COOLDOWN_MS = 60 * 1000; // at most one verification email per account per minute
 
-const requireAuth = (req, res, next) => {
+// ── Auth helpers ───────────────────────────────────────────────────────────────
+const signToken = (user) =>
+  jwt.sign({ sub: Number(user.id), tv: Number(user.token_version) || 0 }, JWT_SECRET, { expiresIn: "90d", algorithm: "HS256" });
+
+const requireAuth = async (req, res, next) => {
   const header = req.headers.authorization || "";
   const token  = header.startsWith("Bearer ") ? header.slice(7) : null;
   if (!token) return res.status(401).json({ error: "Not authenticated" });
+  let payload;
   try {
-    const payload = jwt.verify(token, JWT_SECRET);
-    req.userId = payload.sub;
-    next();
+    payload = jwt.verify(token, JWT_SECRET, { algorithms: ["HS256"] });
   } catch {
     return res.status(401).json({ error: "Invalid or expired token" });
   }
+  try {
+    // A password reset raises token_version, which retires every older sign-in.
+    // Sign-ins made before versions existed carry none and count as version 0.
+    const { rows } = await db.query("SELECT token_version FROM users WHERE id = $1", [payload.sub]);
+    if (!rows[0] || (Number(rows[0].token_version) || 0) !== (Number(payload.tv) || 0))
+      return res.status(401).json({ error: "Invalid or expired token" });
+  } catch (err) {
+    console.error("requireAuth:", err.message);
+    return res.status(500).json({ error: "Server error." });
+  }
+  req.userId = payload.sub;
+  next();
 };
+
+// Escapes text placed inside an email's HTML
+const escapeHtml = (str) => String(str).replace(/[&<>"']/g, c =>
+  ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
 const displayName = (u) => `${u.first_name} ${u.last_name}`;
 const shapeUser = (u) => ({
@@ -847,6 +903,38 @@ async function loadReactions(messageIds) {
     map[r.message_id][r.emoji].push(r.username);
   }
   return map;
+}
+
+// ── Helper: keep only attachment file IDs this sender may claim ───────────────
+// The browser sends each attachment's Cloudinary ID. Deleting a message deletes the
+// files with those IDs, so an ID is kept only if it is in the chat upload folder and
+// is not someone else's pending upload or attachment. Otherwise the ID is dropped:
+// the attachment still shows (its address is kept); only the file link is removed.
+const CHAT_UPLOAD_PREFIX = "bros-of-st-hyacinth/";
+async function mayClaimUpload(userId, publicId) {
+  if (typeof publicId !== "string" || !publicId.startsWith(CHAT_UPLOAD_PREFIX)) return false;
+  const { rows } = await db.query(`
+    SELECT 1 FROM pending_uploads WHERE public_id = $1 AND user_id <> $2
+    UNION ALL
+    SELECT 1 FROM messages WHERE user_id <> $2
+      AND (media_public_id = $1 OR (media_extra IS NOT NULL AND strpos(media_extra, $3) > 0))
+    LIMIT 1`,
+    [publicId, userId, JSON.stringify(publicId)]
+  );
+  return rows.length === 0;
+}
+async function cleanMessageMedia(userId, media, extraItems) {
+  let cleanMedia = media && typeof media === "object" ? { ...media } : null;
+  if (cleanMedia?.publicId && !(await mayClaimUpload(userId, cleanMedia.publicId))) cleanMedia.publicId = null;
+  let cleanExtra = null;
+  if (extraItems) {
+    cleanExtra = [];
+    for (const m of extraItems) {
+      if (m && typeof m === "object" && m.publicId && !(await mayClaimUpload(userId, m.publicId))) cleanExtra.push({ ...m, publicId: "" });
+      else cleanExtra.push(m);
+    }
+  }
+  return { media: cleanMedia, extraItems: cleanExtra };
 }
 
 // ── Helper: shape a message row for the client ────────────────────────────────
@@ -942,7 +1030,7 @@ app.post("/api/auth/register", authLimiter, async (req, res) => {
             to:      [email.trim()],
             subject: "Verify your email — Bros of St. Hyacinth",
             text:    `Welcome to Bros of St. Hyacinth, ${firstName.trim()}!\n\nPlease verify your email address by clicking the link below (expires in 24 hours):\n\n${verifyUrl}\n\nIf you did not create this account, you can safely ignore this email.`,
-            html:    `<p>Welcome to Bros of St. Hyacinth, ${firstName.trim()}!</p>
+            html:    `<p>Welcome to Bros of St. Hyacinth, ${escapeHtml(firstName.trim())}!</p>
                       <p>Please verify your email address by clicking the link below (expires in 24 hours):</p>
                       <p><a href="${verifyUrl}">${verifyUrl}</a></p>
                       <p>If you did not create this account, you can safely ignore this email.</p>`,
@@ -979,7 +1067,7 @@ app.get("/api/auth/verify-email", async (req, res) => {
     await db.query("DELETE FROM email_verifications WHERE token = $1", [token]);
     const { rows: userRows } = await db.query("SELECT * FROM users WHERE id = $1", [userId]);
     const user = userRows[0];
-    const jwt  = signToken(user.id);
+    const jwt  = signToken(user);
 
     // Notify admins/arch-admin that a new member is awaiting approval
     if (user.role === 'new_user') {
@@ -1005,7 +1093,7 @@ app.get("/api/auth/verify-email", async (req, res) => {
   }
 });
 
-app.post("/api/auth/resend-verification", async (req, res) => {
+app.post("/api/auth/resend-verification", resendLimiter, async (req, res) => {
   const { email } = req.body;
   if (!email) return res.status(400).json({ error: "Email is required." });
   try {
@@ -1014,6 +1102,12 @@ app.post("/api/auth/resend-verification", async (req, res) => {
     );
     if (!rows.length || rows[0].email_verified) return res.json({ ok: true }); // silent
     const userId = rows[0].id;
+    // A link was sent less than a minute ago: don't send another (stops inbox flooding)
+    const { rows: recent } = await db.query(
+      "SELECT 1 FROM email_verifications WHERE user_id = $1 AND expires_at > $2",
+      [userId, Date.now() + 24 * 60 * 60 * 1000 - RESEND_COOLDOWN_MS]
+    );
+    if (recent.length) return res.json({ ok: true });
     const token     = require("crypto").randomBytes(32).toString("hex");
     const expiresAt = Date.now() + 24 * 60 * 60 * 1000;
     await db.query("DELETE FROM email_verifications WHERE user_id = $1", [userId]);
@@ -1058,7 +1152,7 @@ app.post("/api/auth/login", authLimiter, async (req, res) => {
     if (!user.email_verified)
       return res.status(403).json({ error: "Please verify your email before logging in.", unverified: true, email: user.email });
 
-    const token = signToken(user.id);
+    const token = signToken(user);
     return res.json({
       token,
       user: shapeUser(user),
@@ -1186,7 +1280,8 @@ app.post("/api/auth/reset-password", async (req, res) => {
       return res.status(400).json({ error: "Reset link has expired. Please request a new one." });
     }
     const hashed = await bcrypt.hash(password, 12);
-    await db.query("UPDATE users SET password = $1 WHERE id = $2", [hashed, rows[0].user_id]);
+    // Raising token_version signs this account out everywhere (a lost phone, a leaked sign-in)
+    await db.query("UPDATE users SET password = $1, token_version = token_version + 1 WHERE id = $2", [hashed, rows[0].user_id]);
     await db.query("DELETE FROM password_resets WHERE token = $1", [token]);
     return res.json({ ok: true });
   } catch (err) {
@@ -2159,11 +2254,12 @@ app.post("/api/board/messages", requireAuth, async (req, res) => {
     if (!user) return res.status(404).json({ error: "User not found." });
     if (user.role === 'new_user') return res.status(403).json({ error: "Forbidden." });
 
-    const { text, media, mediaExtra } = req.body;
-    if (!text?.trim() && !media)
+    const { text, mediaExtra } = req.body;
+    if (!text?.trim() && !req.body.media)
       return res.status(400).json({ error: "Message cannot be empty." });
 
-    const extraItems = Array.isArray(mediaExtra) && mediaExtra.length > 0 ? mediaExtra : null;
+    const { media, extraItems } = await cleanMessageMedia(
+      req.userId, req.body.media, Array.isArray(mediaExtra) && mediaExtra.length > 0 ? mediaExtra : null);
     const ts = Date.now();
     // Global chat uses alias name if set; chapter chat always uses real name
     const authorName = (!req.body.chapterId && user.chat_alias_name) ? user.chat_alias_name : displayName(user);
@@ -2302,13 +2398,12 @@ app.post("/api/board/reactions", requireAuth, async (req, res) => {
 app.get("/api/users", requireAuth, async (req, res) => {
   try {
     const { rows } = await db.query(
-      "SELECT id, first_name, last_name, email, avatar_url FROM users WHERE role != 'new_user' ORDER BY first_name ASC",
+      "SELECT id, first_name, last_name, avatar_url FROM users WHERE role != 'new_user' ORDER BY first_name ASC",
       []
     );
     res.json(rows.map(u => ({
       id:          Number(u.id),
       displayName: `${u.first_name} ${u.last_name}`,
-      email:       u.email,
       avatarUrl:   u.avatar_url || null,
     })));
   } catch (err) {
@@ -2893,9 +2988,10 @@ app.post("/api/chapters/:id/messages", requireAuth, async (req, res) => {
       );
       if (!cmRows[0]) return res.status(403).json({ error: "Forbidden." });
     }
-    const { text, media, mediaExtra } = req.body;
-    if (!text?.trim() && !media) return res.status(400).json({ error: "Message cannot be empty." });
-    const extraItems = Array.isArray(mediaExtra) && mediaExtra.length > 0 ? mediaExtra : null;
+    const { text, mediaExtra } = req.body;
+    if (!text?.trim() && !req.body.media) return res.status(400).json({ error: "Message cannot be empty." });
+    const { media, extraItems } = await cleanMessageMedia(
+      req.userId, req.body.media, Array.isArray(mediaExtra) && mediaExtra.length > 0 ? mediaExtra : null);
     const ts = Date.now();
     const { rows } = await db.query(`
       INSERT INTO messages
@@ -2968,6 +3064,7 @@ app.post("/api/meetings", requireAuth, async (req, res) => {
       const expiry = Math.floor((scheduledAt + 3600000) / 1000);
       const room = await dailyRequest("POST", "/rooms", {
         properties: {
+          privacy:           "private", // only people holding an invitee's pass can enter
           exp:               expiry,
           enable_prejoin_ui: false,
           start_video_off:   true,
@@ -3108,9 +3205,18 @@ app.delete("/api/meetings/:id", requireAuth, async (req, res) => {
 // Decrements active_participants and deletes meeting if conditions 3a-3c are met
 app.post("/api/meetings/:id/leave", requireAuth, async (req, res) => {
   try {
-    const { rows } = await db.query(
-      "UPDATE meetings SET active_participants = GREATEST(0, active_participants - 1) WHERE id = $1 RETURNING *",
-      [req.params.id]
+    // Only an invitee who is in the call counts as leaving, and only once
+    const { rows } = await db.query(`
+      WITH me AS (
+        UPDATE meeting_invitees SET in_call = FALSE
+        WHERE meeting_id = $1 AND user_id = $2 AND in_call = TRUE
+        RETURNING 1
+      )
+      UPDATE meetings
+      SET active_participants = GREATEST(0, active_participants - (SELECT COUNT(*) FROM me))
+      WHERE id = $1 AND EXISTS (SELECT 1 FROM me)
+      RETURNING *`,
+      [req.params.id, req.userId]
     );
     if (!rows[0]) return res.json({ ok: true, deleted: false });
     const m = rows[0];
@@ -3155,6 +3261,7 @@ app.post("/api/meetings/:id/token", requireAuth, async (req, res) => {
         await dailyRequest("POST", "/rooms", {
           name: roomName,
           properties: {
+            privacy:           "private",
             exp:               Math.floor((Number(meeting.scheduled_at) + 3600000) / 1000),
             enable_prejoin_ui: false,
             start_video_off:   true,
@@ -3168,6 +3275,10 @@ app.post("/api/meetings/:id/token", requireAuth, async (req, res) => {
       }
     }
 
+    // Rooms created before rooms were made private: switch them over (passes keep working)
+    await dailyRequest("POST", `/rooms/${encodeURIComponent(roomName)}`, { privacy: "private" })
+      .catch(e => console.warn("Could not make room private:", e.message));
+
     const result = await dailyRequest("POST", "/meeting-tokens", {
       properties: {
         room_name:  roomName,
@@ -3177,10 +3288,18 @@ app.post("/api/meetings/:id/token", requireAuth, async (req, res) => {
       },
     });
     res.json({ token: result.token, roomUrl: meeting.daily_room_url, roomName });
-    // Track join stats
-    await db.query(
-      "UPDATE meetings SET join_count = join_count + 1, active_participants = active_participants + 1 WHERE id = $1",
-      [req.params.id]
+    // Track join stats. A person counts once among those present, however often they rejoin.
+    await db.query(`
+      WITH me AS (
+        UPDATE meeting_invitees SET in_call = TRUE
+        WHERE meeting_id = $1 AND user_id = $2 AND in_call = FALSE
+        RETURNING 1
+      )
+      UPDATE meetings
+      SET join_count = join_count + 1,
+          active_participants = active_participants + (SELECT COUNT(*) FROM me)
+      WHERE id = $1`,
+      [req.params.id, req.userId]
     );
   } catch (err) {
     console.error("POST /api/meetings/:id/token:", err.message, err.stack);
