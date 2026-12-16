@@ -2483,19 +2483,39 @@ const css = `
   }
 
   /* Perspective grid floor */
-  .app-bg::before {
-    content: ''; position: absolute;
+  .app-bg-floor {
+    position: absolute;
     left: -50%; right: -50%;
     top: 0%; bottom: -5%;
+    transform: perspective(600px) rotateX(82deg) translateY(35%);
+    transform-origin: 50% 50%;
+    mask-image: linear-gradient(180deg, transparent 0%, black 15%, black 100%);
+    overflow: hidden;
+    --grid-tile: 80px;
+  }
+  /* The grid's forward motion. It used to animate background-position (repainted every
+     frame); now the lines sit on a layer that slides with transform (handled by the
+     graphics chip). The track is one tile shorter than the floor and slides by its own
+     height, so the lines move exactly as far as before; background-position 50% 50% on
+     the lines puts them on the same tile boundaries as the old 50% 0% start. */
+  .grid-track {
+    position: absolute; left: 0; right: 0; top: 0;
+    height: calc(100% - var(--grid-tile));
+    animation: gridTrack 3.6s linear infinite;
+    will-change: transform;
+  }
+  .grid-lines {
+    position: absolute; left: 0; right: 0;
+    top: -100%; bottom: calc(-1 * var(--grid-tile));
     background-image:
       linear-gradient(rgba(136,255,0,0.38) 1px, transparent 1px),
       linear-gradient(90deg, rgba(136,255,0,0.38) 1px, transparent 1px);
-    background-size: 80px 80px;
-    background-position: 50% 0%;
-    transform: perspective(600px) rotateX(82deg) translateY(35%);
-    transform-origin: 50% 50%;
-    animation: depthSweep 3.6s linear infinite;
-    mask-image: linear-gradient(180deg, transparent 0%, black 15%, black 100%);
+    background-size: var(--grid-tile) var(--grid-tile);
+    background-position: 50% 50%;
+  }
+  @keyframes gridTrack {
+    from { transform: translateY(0); }
+    to   { transform: translateY(100%); }
   }
 
   /* Depth fog */
@@ -3345,22 +3365,17 @@ const css = `
 
     /* ── Denser grid plane on mobile — double the line frequency ── */
     /* ── Slower scroll + raised front end + thinner lines ── */
-    .app-bg::before {
-      background-image:
-        linear-gradient(rgba(136,255,0,0.38) 0.5px, transparent 0.5px),
-        linear-gradient(90deg, rgba(136,255,0,0.38) 0.5px, transparent 0.5px) !important;
-      background-size: 20px 20px !important;
-      animation-duration: 14s !important;
-      transform: perspective(600px) rotateX(88deg) translateY(35%) !important;
-    }
+    .app-bg-floor,
     .onboard-grid-floor {
+      --grid-tile: 20px;
+      transform: perspective(600px) rotateX(88deg) translateY(35%) !important;
+    }
+    .grid-lines {
       background-image:
         linear-gradient(rgba(136,255,0,0.38) 0.5px, transparent 0.5px),
         linear-gradient(90deg, rgba(136,255,0,0.38) 0.5px, transparent 0.5px) !important;
-      background-size: 20px 20px !important;
-      animation-duration: 14s !important;
-      transform: perspective(600px) rotateX(88deg) translateY(35%) !important;
     }
+    .grid-track { animation-duration: 14s !important; }
 
     /* ── Main: full viewport, slides in from right when nav retracts ── */
     .main {
@@ -3522,15 +3537,11 @@ const css = `
     position: absolute; pointer-events: none; z-index: 0;
     left: -50%; right: -50%;
     top: 0%; bottom: -5%;
-    background-image:
-      linear-gradient(rgba(136,255,0,0.38) 1px, transparent 1px),
-      linear-gradient(90deg, rgba(136,255,0,0.38) 1px, transparent 1px);
-    background-size: 80px 80px;
-    background-position: 50% 0%;
     transform: perspective(600px) rotateX(82deg) translateY(35%);
     transform-origin: 50% 50%;
-    animation: depthSweep 3.6s linear infinite;
     mask-image: linear-gradient(180deg, transparent 0%, black 15%, black 100%);
+    overflow: hidden;
+    --grid-tile: 80px;
   }
   .onboard-grid-fog {
     position: absolute; inset: 0; pointer-events: none; z-index: 1;
@@ -8073,7 +8084,7 @@ function AuthScreen({ onAuth }) {
   return (
     <div className="onboard-wrap">
       <BladeRingsCanvas />
-      <div className="onboard-grid-floor" />
+      <div className="onboard-grid-floor"><div className="grid-track"><div className="grid-lines" /></div></div>
       <div className="onboard-grid-fog" />
 
       {/* Title fixed near top of screen — matches main app logo style */}
@@ -11032,7 +11043,7 @@ export default function App() {
   return (
     <>
       <style>{css}</style>
-      <div className="app-bg" />
+      <div className="app-bg"><div className="app-bg-floor"><div className="grid-track"><div className="grid-lines" /></div></div></div>
       <div className="grid-stars" />
       {/* Landscape mode blocker */}
       <div className="landscape-block" style={{
