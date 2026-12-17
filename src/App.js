@@ -3404,7 +3404,8 @@ const css = `
     /* ── Slower scroll + raised front end + thinner lines ── */
     .app-bg-floor,
     .onboard-grid-floor {
-      --grid-tile: 20px;
+      /* !important: .onboard-grid-floor's own rule (further down) sets 80px and would win */
+      --grid-tile: 20px !important;
       transform: perspective(600px) rotateX(88deg) translateY(35%) !important;
     }
     .grid-lines {
