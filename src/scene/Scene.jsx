@@ -1,0 +1,23 @@
+import { memo, useEffect, useRef } from "react";
+
+// React's only part in the scene: it says which figure belongs to the current page.
+export const Scene = memo(function Scene({ figure, isMobile }) {
+  const rootRef = useRef(null);
+  const sceneRef = useRef(null);
+  const wantRef = useRef(null);
+  wantRef.current = [figure, isMobile];
+
+  useEffect(() => {
+    let gone = false;
+    import("./engine").then(({ createScene }) => {
+      if (gone) return;
+      sceneRef.current = createScene(rootRef.current);
+      sceneRef.current.show(...wantRef.current);
+    }).catch((e) => console.warn("Scene load:", e));
+    return () => { gone = true; sceneRef.current?.destroy(); sceneRef.current = null; };
+  }, []);
+
+  useEffect(() => { sceneRef.current?.show(figure, isMobile); }, [figure, isMobile]);
+
+  return <div ref={rootRef} data-scene="" style={{ display: "contents" }} />;
+});
