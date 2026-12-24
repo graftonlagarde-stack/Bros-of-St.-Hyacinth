@@ -137,12 +137,18 @@ function liveStatue(scene, renderer, el) {
     color: new Color(0x00ffcc), metalness: 0, roughness: 0.04, transmission: 0.98, thickness: 4, envMap, envMapIntensity: 4,
     transparent: true, opacity: 0.97, emissive: new Color(0x00ffcc), emissiveIntensity: 0.06, side: FrontSide,
   });
-  let obj = null, mobile = false;
-  const turn = () => { if (obj) obj.rotation.y = -(Math.PI * (mobile ? 10 : 30)) / 180; };
+  let obj = null, angle = 0;
+  const turn = () => { if (obj) obj.rotation.y = angle; };
   const loaded = loadModel("/Mary_Statue.glb").then((m) => { obj = standardPose(m.obj, 0, glass); turn(); scene.add(obj); });
   return {
     loaded,
-    turn(m) { mobile = m; turn(); },
+    // Mobile: turned 10 degrees. Computers: turned by however much shows her to the viewer
+    // at that same angle, since the camera there stands to one side (further on wide windows).
+    turn(mobile, camera) {
+      const seenFrom = (x, z) => Math.atan2(x - 110, z); // she stands at x = 110
+      angle = -Math.PI / 18 + (mobile ? 0 : seenFrom(camera.position.x, camera.position.z) - seenFrom(0, 1200));
+      turn();
+    },
     shimmer(t) {
       // Dancing light — faster frequencies, wider swings
       keyLight.position.x  = Math.sin(t * 0.4) * 450 + Math.sin(t * 1.1) * 120;
@@ -235,7 +241,7 @@ export function makeRule(host) {
         place(screen, { left: r.left + 416 * k, top: r.top + 262 * k, width: 256 * k, height: 576 * k });
       }
       camera = siteCamera(size, mobile);
-      statue?.turn(mobile);
+      statue?.turn(mobile, camera);
       if (renderer) {
         renderer.setSize(size.W, size.H, false);
         place(renderer.domElement, { left: 0, top: 0, width: size.W, height: size.H });
