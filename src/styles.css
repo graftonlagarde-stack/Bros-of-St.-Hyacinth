@@ -690,6 +690,11 @@
     animation: traceSlide 3.5s linear infinite;
     will-change: transform;
   }
+  /* Cards that let their contents stick out can't hide the long strip: they repaint, as before */
+  .card.unclipped::before {
+    left: 0; right: 0; width: auto; background-size: 300% 100%;
+    animation-name: trace; will-change: auto;
+  }
   /* Corner bracket — top-left in lime */
   .card::after {
     content: ''; position: absolute; top: 0; left: 0;

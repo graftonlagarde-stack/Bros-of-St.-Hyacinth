@@ -3,8 +3,15 @@ import { glowBox, glowForVideo } from "./orbGlow";
 import { PR, needsCanvasForAlpha } from "../lib/browser";
 
 const VIDEO = 343; // on-page size of the video orb
-// Safari only. Its live 3D orb is partly see-through, so the cheap glow would show through it.
+// The original glow. Safari keeps it because its live 3D orb is partly see-through, so the
+// cheap glow would show through it; so do browsers that can't do the trick below.
 const GLOW = "blur(0.5px) drop-shadow(0 0 10px #aaff00cc) drop-shadow(0 0 25px #88ff0099) drop-shadow(0 0 55px #55dd0066) drop-shadow(0 0 90px #33aa0033)";
+
+// The glow reaches far past the orb. Its canvas is the size of the orb and only the picture
+// spills out, like a shadow. A canvas as large as the glow would count as part of the page,
+// so short pages would scroll.
+const cheapGlow = !!window.CSS?.supports?.("object-view-box", "inset(1%)") && CSS.supports("overflow-clip-margin", "content-box");
+const SPILL = {overflow:"visible",objectViewBox:`inset(${(glowBox(VIDEO) - VIDEO) / 2 / glowBox(VIDEO) * 100}%)`};
 
 const centred = (size) => ({position:"absolute",width:size,height:size,left:"50%",top:"50%",transform:"translate(-50%,-50%)",pointerEvents:"none",zIndex:2});
 
@@ -20,12 +27,12 @@ function LiveOrb() {
 
 function VideoOrb() {
   const video = useRef(null), glow = useRef(null);
-  useEffect(() => glowForVideo(video.current, glow.current, VIDEO), []);
+  useEffect(() => cheapGlow ? glowForVideo(video.current, glow.current, VIDEO) : undefined, []);
   return (
     // one element, because the bubbles after it are placed by counting their neighbours
     <div style={{position:"absolute",inset:0,zIndex:2,pointerEvents:"none"}}>
-      <canvas ref={glow} style={centred(glowBox(VIDEO))} />
-      <video ref={video} autoPlay muted loop playsInline style={{...centred(VIDEO),borderRadius:"50%",objectFit:"cover",filter:"blur(0.5px)"}}>
+      {cheapGlow && <canvas ref={glow} style={{...centred(VIDEO),...SPILL}} />}
+      <video ref={video} autoPlay muted loop playsInline style={{...centred(VIDEO),borderRadius:"50%",objectFit:"cover",filter:cheapGlow ? "blur(0.5px)" : GLOW}}>
         <source src={PR+"Hyacinth_Sphere.webm"} type="video/webm" />
       </video>
     </div>
