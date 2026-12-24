@@ -3,7 +3,7 @@
 // the recording's own camera, colour, size and timing: 1080-dot frame, 30 a second.
 import { AnimationMixer, Euler, MathUtils, MeshBasicMaterial, PerspectiveCamera, Quaternion, Scene } from "three";
 import { PR } from "../lib/browser";
-import { place, square, stageSize } from "./layout";
+import { crossShift, place, square, stageSize } from "./layout";
 import { borrowStage, loadModel, returnStage, standardPose } from "./three-kit";
 
 const deg = MathUtils.degToRad;
@@ -57,7 +57,7 @@ export function makeVideoLookFigure(host, name, extras = {}) {
     host.el.appendChild(renderer.domElement);
     renderer.domElement.style.zIndex = 2;
     renderer.domElement.style.filter = "";
-    if (box) place(renderer.domElement, box);
+    if (box) { place(renderer.domElement, box); host.reflect(renderer.domElement, box); }
   };
 
   const me = {
@@ -67,7 +67,7 @@ export function makeVideoLookFigure(host, name, extras = {}) {
       const mobile = host.isMobile(), size = stageSize(mobile, host.fullH);
       const sq = square(110, 146, 2.75, size, mobile), k = sq.width / REC;
       box = { left: sq.left + crop[0] * k, top: sq.top + crop[1] * k, width: crop[2] * k, height: crop[3] * k };
-      if (renderer) place(renderer.domElement, box);
+      if (renderer) { place(renderer.domElement, box); host.reflect(renderer.domElement, box); }
       extras.layout?.(size, mobile);
     },
     prepare: () => (loading ??= load()),
@@ -137,7 +137,7 @@ export function makePrayingVideoLook(host) {
     },
     layout(size, mobile) {
       const aspect = cross.naturalWidth && cross.naturalHeight ? cross.naturalWidth / cross.naturalHeight : 1;
-      const r = mobile ? square(1, 161, 2.9, size, true, aspect) : square(-102, 153, 2.4, size, false, aspect);
+      const r = mobile ? square(1, 161, 2.9, size, true, aspect) : square(-102 + crossShift(), 153, 2.4, size, false, aspect);
       place(glow, r); place(cross, r);
     },
     start() { since = 0; posed = false; },

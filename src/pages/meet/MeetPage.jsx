@@ -114,6 +114,7 @@ export function MeetPage({ currentUser, onCallActive }) {
         opacity, transition:"opacity 0.35s ease",
         position:"absolute", top:0, left:0,
         width:"100%", height:"100dvh",
+        zoom:"calc(1 / var(--ui, 1))", // a call sizes itself to the window
         overflow:"hidden",
       }}>
         <DailyCallScreen roomName={callRoom} roomUrl={callRoomUrl} token={callToken} meeting={activeMeeting} meetingId={activeMeeting.id} currentUser={currentUser} allUsers={allUsers} onLeave={async () => {

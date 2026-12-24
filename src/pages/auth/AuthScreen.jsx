@@ -1,3 +1,4 @@
+import { Floor } from "../../scene/Floor";
 import { useEffect, useRef, useState } from "react";
 import { api } from "../../lib/api";
 import { BladeRingsCanvas } from "./BladeRingsCanvas";
@@ -196,7 +197,7 @@ export function AuthScreen({ onAuth }) {
   return (
     <div className="onboard-wrap">
       <BladeRingsCanvas />
-      <div className="onboard-grid-floor"><div className="grid-track"><div className="grid-lines" /></div></div>
+      <Floor />
       <div className="onboard-grid-fog" />
 
       {/* Title fixed near top of screen — matches main app logo style */}

@@ -238,12 +238,13 @@ export function makeRule(host) {
         const r = square(110, 146, 2.75, size, mobile), k = r.width / 1080;
         place(halo, r);
         // The video holds just the statue's part of the original 1080 frame
-        place(screen, { left: r.left + 416 * k, top: r.top + 262 * k, width: 256 * k, height: 576 * k });
+        const box = { left: r.left + 416 * k, top: r.top + 262 * k, width: 256 * k, height: 576 * k };
+        place(screen, box); host.reflect(screen, box);
       }
       camera = siteCamera(size, mobile);
       statue?.turn(mobile, camera);
       if (renderer) {
-        renderer.setSize(size.W, size.H, false);
+        renderer.setSize(size.W * host.scale(), size.H * host.scale(), false);
         place(renderer.domElement, { left: 0, top: 0, width: size.W, height: size.H });
       }
     },

@@ -168,8 +168,9 @@ export function ProfilePage({ user, onDeleted, onLogout, onAvatarUpdate, onAlias
 
   // ── Shared card style ────────────────────────────────────────────────────────
   const cardStyle = {
-    background:"linear-gradient(155deg,rgba(0,14,8,0.95),rgba(0,5,3,1))",
-    border:"1px solid rgba(136,255,0,0.12)", borderRadius:4, padding: isMobile ? "20px 16px" : 28,
+    background:"var(--gloss), linear-gradient(155deg,rgba(0,14,8,0.95),rgba(0,5,3,1))",
+    boxShadow:"var(--glass-light)",
+    border:"1px solid rgba(136,255,0,0.2)", borderRadius:4, padding: isMobile ? "20px 16px" : 28,
     position:"relative", overflow:"hidden", marginBottom:16,
   };
   const sectionTitle = (text) => (
@@ -187,7 +188,7 @@ export function ProfilePage({ user, onDeleted, onLogout, onAvatarUpdate, onAlias
   );
 
   return (
-    <div className="page" style={{maxWidth:680}}>
+    <div className="page page-solo" style={{maxWidth:680}}>
       {/* Accent line */}
       <div style={{position:"fixed",top:0,left:0,right:0,height:1,zIndex:10,
         background:"linear-gradient(90deg,#88ff00,#aaffee,#88ff00)",

@@ -5,7 +5,7 @@ import {
   AdditiveBlending, AnimationMixer, AnimationUtils, BoxGeometry, CanvasTexture, Euler, Group,
   LoopOnce, MathUtils, Matrix4, Mesh, MeshBasicMaterial, Quaternion, Scene, Vector3,
 } from "three";
-import { boxOnScreen, place, stageSize } from "./layout";
+import { boxOnScreen, crossShift, place, stageSize } from "./layout";
 import { borrowStage, loadModel, makeRenderer, returnStage, siteCamera, standardPose } from "./three-kit";
 
 const deg = MathUtils.degToRad;
@@ -23,7 +23,12 @@ function stagedFigure(host, { reach, setup, extra = {} }) {
     renderer.domElement.style.zIndex = 2;
     fit();
   };
-  const fit = () => { if (renderer && crop) { renderer.setSize(crop.width, crop.height, false); place(renderer.domElement, crop); } };
+  const fit = () => {
+    if (!renderer || !crop) return;
+    const k = host.scale();
+    renderer.setSize(crop.width * k, crop.height * k, false);
+    place(renderer.domElement, crop); host.reflect(renderer.domElement, crop);
+  };
   const me = {
     wanted: () => showing,
     robbed: () => { renderer = null; },
@@ -157,13 +162,13 @@ function makeCross(host) {
     const up = new Mesh(new BoxGeometry(t, h, t), material); up.position.y = h / 2;
     const across = new Mesh(new BoxGeometry(w, t, t), material.clone()); across.position.y = h * 0.7;
     group.add(up, across);
-    const x = mobile ? 0 : -160 * ((2 * Math.tan(deg(20)) * 660) / size.W), y = groundY ?? 110;
+    const x = mobile ? 0 : crossShift() - 160 * ((2 * Math.tan(deg(20)) * 660) / size.W), y = groundY ?? 110;
     group.position.set(x, y, 0);
     scene.add(group);
     const crop = boxOnScreen({ x: [x - w / 2 - t, x + w / 2 + t], y: [y - 4, y + h + 4], z: [-w / 2 - t, w / 2 + t] }, size, mobile);
     camera = siteCamera(size, mobile, crop);
     group.rotation.y = Math.atan2(camera.position.x - x, camera.position.z);
-    renderer.setSize(crop.width, crop.height, false);
+    renderer.setSize(crop.width * host.scale(), crop.height * host.scale(), false);
     place(el, crop);
   };
   return {

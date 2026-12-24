@@ -373,9 +373,9 @@ export function BoardPage({ username, currentUser, mobileScreen, onHasChapter })
   return (
     <>
       {lightbox}
-      <div style={{ display:"flex", flexDirection:"column", height:"calc(100vh - 0px)", overflow:"hidden", position:"relative" }}>
+      <div style={{ display:"flex", flexDirection:"column", height:"calc(100vh / var(--ui, 1))", overflow:"hidden", position:"relative" }}>
         {chapterMembership && (
-          <div style={{display:"flex",justifyContent:"flex-end",borderBottom:"1px solid rgba(136,255,0,0.12)",
+          <div style={{display:"flex",justifyContent:"flex-end",paddingRight:"var(--chat-right, 0px)",borderBottom:"1px solid rgba(136,255,0,0.12)",
             background:"rgba(0,8,4,0.98)",flexShrink:0,zIndex:5}}>
             {["global","chapter"].map(tab => (
               <button key={tab} onClick={()=>setChatTab(tab)}
@@ -389,7 +389,7 @@ export function BoardPage({ username, currentUser, mobileScreen, onHasChapter })
             ))}
           </div>
         )}
-        <div ref={scrollContainerRef} style={{ flex:1, overflowY:"scroll", overscrollBehavior:"none", WebkitOverflowScrolling:"auto", padding:"120px 28px 130px", display:"flex", flexDirection:"column-reverse", gap:4, willChange:"transform" }}>
+        <div ref={scrollContainerRef} style={{ flex:1, overflowY:"scroll", overscrollBehavior:"none", WebkitOverflowScrolling:"auto", padding:"120px calc(28px + var(--chat-right, 0px)) 130px 28px", display:"flex", flexDirection:"column-reverse", gap:4, willChange:"transform" }}>
           {chapterMsgLoading ? (
             <div style={{color:"var(--muted)",fontSize:13,textAlign:"center",padding:20}}>Loading…</div>
           ) : (

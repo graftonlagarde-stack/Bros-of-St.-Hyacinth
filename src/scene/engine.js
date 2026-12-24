@@ -5,7 +5,10 @@ import { needsCanvasForAlpha } from "../lib/browser";
 import { makeVideoLookFigure, makePrayingVideoLook } from "./figuresChrome";
 import { makeWireFigure, makeWirePraying, makeWireWorkout } from "./figuresSafari";
 import { pageArrived } from "../pages";
+import { makePlatform, reflect } from "./platform";
 import { makeRule } from "./rule";
+import { uiLayout } from "../lib/ui";
+import { crossShift, project, stageSize } from "./layout";
 import { preloadModels } from "./three-kit";
 
 const FRAME_MS = 1000 / 30;
@@ -31,6 +34,8 @@ const MAKERS = needsCanvasForAlpha
 
 // Full-height pages; the rest stop 70px short on computers, above the player
 const FULL_HEIGHT = { rule: true, workout: true };
+// The point that is centred on a wide window: the figure, or on the Bible page him and the cross
+const stageMiddle = (name) => (name === "audio" ? 25 + crossShift() * 0.5 : 110);
 
 export function createScene(root) {
   const actors = {};
@@ -39,17 +44,25 @@ export function createScene(root) {
   const actor = (name) => {
     if (actors[name]) return actors[name];
     const el = document.createElement("div");
-    el.style.cssText = "position:fixed;top:0;right:0;pointer-events:none;z-index:-1;display:none;opacity:0;transition:opacity 0.5s ease";
+    el.style.cssText = "position:fixed;top:0;left:0;transform-origin:0 0;pointer-events:none;z-index:-1;display:none;opacity:0;transition:opacity 0.5s ease";
     root.appendChild(el);
     const a = (actors[name] = { el, name, showing: false, goneAt: 0, timer: 0 });
-    a.impl = MAKERS[name]({ el, isMobile: () => isMobile, fullH: !!FULL_HEIGHT[name], name });
+    a.impl = MAKERS[name]({ el, isMobile: () => isMobile, fullH: !!FULL_HEIGHT[name], name,
+      scale: () => uiLayout().k,
+      reflect: (canvas, box) => reflect(canvas, box, stageSize(isMobile, !!FULL_HEIGHT[name]), isMobile) });
+    a.platform = makePlatform(el, name);
     size(a);
     return a;
   };
 
   const size = (a) => {
-    a.el.style.left = isMobile ? "0" : "224px";
-    a.el.style.bottom = isMobile || FULL_HEIGHT[a.name] ? "0" : "70px";
+    const u = uiLayout(), s = stageSize(isMobile, !!FULL_HEIGHT[a.name]);
+    // On a wide window he moves to the middle of the open space beside the page
+    const middle = 224 + project(stageMiddle(a.name), 0, 0, s, isMobile).left;
+    const x = isMobile ? 0 : 224 + u.open * (u.stage - middle);
+    a.el.style.width = s.W + "px"; a.el.style.height = s.H + "px";
+    a.el.style.transform = isMobile ? "" : `translateX(${(x * u.k).toFixed(1)}px) scale(${u.k})`;
+    a.platform.layout(s, isMobile);
     a.impl.layout();
   };
 
@@ -82,7 +95,7 @@ export function createScene(root) {
   const onResize = () => {
     // On phones running Safari the address bar and keyboard change the height all the
     // time; the figures there have always kept still, so only a new width moves them.
-    if (needsCanvasForAlpha && window.innerWidth === width) return;
+    if (isMobile && needsCanvasForAlpha && window.innerWidth === width) return;
     width = window.innerWidth;
     for (const k in actors) size(actors[k]);
   };

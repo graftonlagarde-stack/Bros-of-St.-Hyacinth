@@ -38,7 +38,9 @@ export function ChatInput({ draft, isMobile, focusedRef, onSend }) {
     if (!ta) return;
     ta.style.height = "auto";
     ta.style.height = Math.min(ta.scrollHeight, 140) + "px";
-  }, [text]);
+    // Scrolls only once it has grown as tall as it may
+    ta.style.overflowY = ta.scrollHeight > (isMobile ? 140 : 120) + 1 ? "auto" : "hidden";
+  }, [text, isMobile]);
 
   const uploadToCloudinary = async (file) => {
     const formData = new FormData();
@@ -125,7 +127,7 @@ export function ChatInput({ draft, isMobile, focusedRef, onSend }) {
         onBlur={() => { focusedRef.current = false; }}
         onKeyDown={e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); sendMessage(); } }}
         rows={1}
-        style={{ fontSize: isMobile ? 16 : 15, maxHeight: isMobile ? 140 : 120, overflowY:"auto" }}
+        style={{ fontSize: isMobile ? 16 : 15, maxHeight: isMobile ? 140 : 120 }}
       />
       <button onClick={sendMessage} className="btn btn-primary composer-send"
         disabled={(!text.trim() && mediaFiles.length === 0) || uploading}>
@@ -184,7 +186,7 @@ export function ChatInput({ draft, isMobile, focusedRef, onSend }) {
       {/* Desktop attach warning */}
       {attachWarning && (
         <div style={{
-          position:"fixed", left:360, right:0, zIndex:12,
+          position:"fixed", left:360, right:"var(--chat-right, 0px)", zIndex:12,
           bottom:150, margin:"0 28px", padding:"10px 16px",
           background:"rgba(255,60,60,0.15)", border:"1px solid rgba(255,60,60,0.4)",
           borderRadius:4, color:"#ff6060", fontSize:13,
@@ -196,7 +198,7 @@ export function ChatInput({ draft, isMobile, focusedRef, onSend }) {
 
       {/* Desktop file previews */}
       {mediaFiles.length > 0 && (
-        <div style={{ position:"fixed", bottom:78, left:360, right:0, padding:"8px 28px", display:"flex", gap:10, zIndex:11 }}>
+        <div style={{ position:"fixed", bottom:78, left:360, right:"var(--chat-right, 0px)", padding:"8px 28px", display:"flex", gap:10, zIndex:11 }}>
           {mediaFiles.map(f => (
             <div key={f.id} style={{ position:"relative", height:72, borderRadius:4, overflow:"hidden", background:"#000", minWidth:64, flexShrink:0 }}>
               {f.type?.startsWith("video/") ? <video src={f.blobUrl} style={{ height:72, objectFit:"cover" }} muted />
@@ -213,7 +215,7 @@ export function ChatInput({ draft, isMobile, focusedRef, onSend }) {
       )}
 
       {/* Desktop input bar */}
-      <div style={{ position:"fixed", bottom:0, left:360, right:0, padding:"12px 28px", borderTop:"1px solid var(--border)", background:"rgba(0,8,4,0.45)", display:"flex", gap:10, alignItems:"stretch", zIndex:10 }}>
+      <div style={{ position:"fixed", bottom:0, left:360, right:"var(--chat-right, 0px)", padding:"12px 28px", borderTop:"1px solid var(--border)", background:"rgba(0,8,4,0.45)", display:"flex", gap:10, alignItems:"stretch", zIndex:10 }}>
         {composer}
       </div>
     </>

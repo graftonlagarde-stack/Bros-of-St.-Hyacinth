@@ -1,3 +1,4 @@
+import { uiLayout } from "../../lib/ui";
 import { useRef, useState } from "react";
 import { api } from "../../lib/api";
 
@@ -96,7 +97,8 @@ export function AvatarUpload({ user, onUpdate, uploadFn, removeFn, responseKey =
   const onPointerMove = (e) => {
     if (!dragRef.current) return;
     const p = e.touches ? e.touches[0] : e;
-    setOffset({ x: dragRef.current.ox + p.clientX - dragRef.current.startX, y: dragRef.current.oy + p.clientY - dragRef.current.startY });
+    const { k } = uiLayout(); // the page may be enlarged on big windows
+    setOffset({ x: dragRef.current.ox + (p.clientX - dragRef.current.startX) / k, y: dragRef.current.oy + (p.clientY - dragRef.current.startY) / k });
   };
   const onPointerUp = () => { dragRef.current = null; };
 

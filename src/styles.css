@@ -25,6 +25,9 @@
     /* ease-in-out, but in 24 small steps: for soft glows and shines that have to be
        repainted, so that they don't make the browser repaint 60 times a second */
     --soft-steps: ease-in-out;
+    /* Glass panels: a glossy band along the top, a lit edge, and light spilling out below */
+    --gloss: linear-gradient(180deg, rgba(200,255,160,0.13) 0, rgba(80,170,70,0.05) 34px, transparent 35px);
+    --glass-light: 0 18px 44px -20px rgba(0,255,190,0.42), 0 10px 28px rgba(0,0,0,0.5), inset 0 1px 0 rgba(235,255,210,0.42);
     --chrome-grad: linear-gradient(155deg, #ffffff 0%, #eeffcc 30%, #aaff44 60%, #66dd00 85%, #338800 100%);
     --energy-grad: linear-gradient(135deg, #88ff00 0%, #aaff44 40%, #ccff88 80%, #88ff00 100%);
     --depth-grad:  linear-gradient(135deg, #88ff00 0%, #66cc00 50%, #aaff44 100%);
@@ -207,11 +210,9 @@
        first keyframe, 0 0), so it only made Chrome re-check a full-screen layer 12x a second. */
   }
 
-  /* ── 3D PERSPECTIVE GRID ── */
-  /* The whole trick: two pseudo-elements stacked.
-     .grid-floor  = the receding floor plane (perspective-transformed flat grid)
-     .grid-fog    = depth fog that fades out the far end
-     .app-bg      = the atmospheric color wash + stars */
+  /* ── BACKGROUND ── */
+  /* .floor = the grid floor and its horizon light (drawn by scene/Floor.jsx)
+     .app-bg = the atmospheric color wash */
 
   .app-bg {
     position: fixed; inset: 0; pointer-events: none; z-index: 0;
@@ -225,40 +226,16 @@
     overflow: hidden;
   }
 
-  /* Perspective grid floor */
-  .app-bg-floor {
-    position: absolute;
-    left: -50%; right: -50%;
-    top: 0%; bottom: -5%;
-    transform: perspective(600px) rotateX(82deg) translateY(35%);
-    transform-origin: 50% 50%;
-    mask-image: linear-gradient(180deg, transparent 0%, black 15%, black 100%);
-    overflow: hidden;
-    --grid-tile: 80px;
-  }
-  /* The grid's forward motion. It used to animate background-position (repainted every
-     frame); now the lines sit on a layer that slides with transform (handled by the
-     graphics chip). The track is one tile shorter than the floor and slides by its own
-     height, so the lines move exactly as far as before; background-position 50% 50% on
-     the lines puts them on the same tile boundaries as the old 50% 0% start. */
-  .grid-track {
-    position: absolute; left: 0; right: 0; top: 0;
-    height: calc(100% - var(--grid-tile));
-    animation: gridTrack 3.6s linear infinite;
-    will-change: transform;
-  }
-  .grid-lines {
-    position: absolute; left: 0; right: 0;
-    top: -100%; bottom: calc(-1 * var(--grid-tile));
-    background-image:
-      linear-gradient(rgba(136,255,0,0.38) 1px, transparent 1px),
-      linear-gradient(90deg, rgba(136,255,0,0.38) 1px, transparent 1px);
-    background-size: var(--grid-tile) var(--grid-tile);
-    background-position: 50% 50%;
-  }
-  @keyframes gridTrack {
-    from { transform: translateY(0); }
-    to   { transform: translateY(100%); }
+  .floor { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+  .floor canvas { position: absolute; left: 0; top: var(--horizon); width: 100%; height: calc(100% - var(--horizon)); }
+  /* The light where the lines meet */
+  .horizon {
+    position: absolute; left: 0; right: 0; height: calc(240px * var(--ui, 1));
+    top: calc(var(--horizon) - 120px * var(--ui, 1));
+    background:
+      radial-gradient(ellipse 58% 1.4px at 50% 50%, rgba(215,255,150,0.6), transparent),
+      radial-gradient(ellipse 34% 14px at 50% 50%, rgba(150,255,50,0.22), transparent),
+      radial-gradient(ellipse 70% 46% at 50% 50%, rgba(0,220,150,0.13), transparent);
   }
 
   /* Depth fog */
@@ -298,7 +275,7 @@
     width: 280px; min-width: 280px;
     background: transparent;
     display: flex; flex-direction: column;
-    padding: 0; position: sticky; top: 0; height: 100vh;
+    padding: 0; position: sticky; top: 0; height: calc(100vh / var(--ui, 1)); zoom: var(--ui, 1);
     overflow: visible; justify-content: center;
     align-items: flex-start;
     z-index: 10;
@@ -498,6 +475,18 @@
   }
   .nav-item.active::before { display: none; }
   .xbox-orb-wrap { z-index: 4 !important; }
+  .orb-dial {
+    position: absolute; left: -220px; top: calc(50% - 25.5px - 270px);
+    width: 540px; height: 540px; z-index: 1; pointer-events: none;
+  }
+
+  /* Hologram platform under the figures (scene/platform.js) */
+  .platform { position: absolute; z-index: 0; }
+  .platform > div { position: absolute; inset: 0; }
+  .platform svg { display: block; width: 100%; height: 100%; }
+  .platform-glow { background: radial-gradient(circle closest-side, rgba(0,255,204,0.42), rgba(68,255,51,0.14) 55%, rgba(136,255,0,0) 100%); }
+  .platform-turn { animation: platformTurn 48s linear infinite; will-change: transform; }
+  @keyframes platformTurn { to { transform: rotate(360deg); } }
 
   /* Logo */
   .logo {
@@ -637,10 +626,15 @@
   .avatar-photo.lg { width: 48px; height: 48px; }
 
   /* ── MAIN ── */
-  .main { flex: 1; overflow-y: auto; position: relative; padding-bottom: 10px; z-index: 20; margin-left: 80px; }
+  .main { flex: 1; overflow-y: auto; position: relative; padding-bottom: 10px; z-index: 20; margin-left: 80px; zoom: var(--ui, 1); }
   .mobile-only { display: none !important; }
 
   .page { padding: 40px 48px; max-width: 1000px; margin: 0 auto; }
+  /* Windows wider than the site's own shape: the page stands beside the menu and the
+     figure takes the open space on the right (sizes worked out in lib/ui.js) */
+  .ui-wide .page:not(.page-solo) { max-width: var(--page-w); margin-left: var(--page-left); margin-right: 0; }
+  .ui-wide .page-sub { text-wrap: balance; }
+  .ui-wide .nav-collapsed + .main .page:not(.page-solo) { margin-left: calc(var(--page-left) + 95px); }
   .app { display: flex; min-height: 100vh; position: relative; z-index: 1; overflow: visible; }
   .page > *:not(:first-child) { position: relative; z-index: 1; }
   .page-title { position: relative; z-index: 1; }
@@ -651,7 +645,30 @@
     background: var(--chrome-grad);
     -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text;
     filter: drop-shadow(0 0 20px rgba(136,255,0,0.7)) drop-shadow(0 0 60px rgba(136,255,0,0.2));
-    animation: float 7s ease-in-out infinite;
+    animation: float 7s ease-in-out infinite, titleSplit 0.55s steps(1, end) 0.15s;
+  }
+  /* The title's colours slip apart and snap back: when a page opens, and under the pointer */
+  @keyframes titleSplit {
+    0%, 100% { filter: drop-shadow(0 0 20px rgba(136,255,0,0.7)) drop-shadow(0 0 60px rgba(136,255,0,0.2)); }
+    12%, 55% { filter: drop-shadow(-2px 0 0 rgba(0,200,255,0.9)) drop-shadow(2px 1px 0 rgba(0,255,120,0.6)) drop-shadow(0 0 20px rgba(136,255,0,0.6)); }
+    30%      { filter: drop-shadow(-4px 0 0 rgba(0,200,255,0.9)) drop-shadow(4px 1px 0 rgba(0,255,120,0.6)) drop-shadow(0 0 20px rgba(136,255,0,0.6)); }
+    80%      { filter: drop-shadow(-1px 0 0 rgba(0,200,255,0.8)) drop-shadow(1px 0 0 rgba(0,255,120,0.5)) drop-shadow(0 0 20px rgba(136,255,0,0.7)); }
+  }
+  @keyframes titleSplitHover {
+    0%, 100% { filter: drop-shadow(0 0 20px rgba(136,255,0,0.7)) drop-shadow(0 0 60px rgba(136,255,0,0.2)); }
+    12%, 55% { filter: drop-shadow(-2px 0 0 rgba(0,200,255,0.9)) drop-shadow(2px 1px 0 rgba(0,255,120,0.6)) drop-shadow(0 0 20px rgba(136,255,0,0.6)); }
+    30%      { filter: drop-shadow(-4px 0 0 rgba(0,200,255,0.9)) drop-shadow(4px 1px 0 rgba(0,255,120,0.6)) drop-shadow(0 0 20px rgba(136,255,0,0.6)); }
+    80%      { filter: drop-shadow(-1px 0 0 rgba(0,200,255,0.8)) drop-shadow(1px 0 0 rgba(0,255,120,0.5)) drop-shadow(0 0 20px rgba(136,255,0,0.7)); }
+  }
+  @keyframes labelSplit {
+    0%, 100% { text-shadow: 0 0 12px #88ff00aa, 0 0 30px #88ff0033; }
+    12%, 55% { text-shadow: -1.5px 0 0 rgba(0,200,255,0.9), 1.5px 0 0 rgba(0,255,120,0.7), 0 0 12px #88ff00aa; }
+    30%      { text-shadow: -2.5px 0 0 rgba(0,200,255,0.9), 2.5px 0 0 rgba(0,255,120,0.7), 0 0 12px #88ff00aa; }
+    80%      { text-shadow: -1px 0 0 rgba(0,200,255,0.7), 1px 0 0 rgba(0,255,120,0.5), 0 0 12px #88ff00aa; }
+  }
+  @media (hover: hover) {
+    .page-title:hover { animation: float 7s ease-in-out infinite, titleSplit 0.55s steps(1, end) 0.15s, titleSplitHover 0.55s steps(1, end); }
+    .card:hover .card-title { animation: labelSplit 0.55s steps(1, end); }
   }
   .page-sub {
     color: var(--muted); font-size: 12px; margin-bottom: 36px;
@@ -670,19 +687,13 @@
 
   /* ── CARDS ── */
   .card {
-    background: linear-gradient(160deg, rgba(0,22,13,0.55) 0%, rgba(0,7,4,0.38) 50%, rgba(0,3,2,0.45) 100%);
-    border: 1px solid rgba(6,51,34,0.9);
+    background: var(--gloss), linear-gradient(160deg, rgba(0,22,13,0.55) 0%, rgba(0,7,4,0.38) 50%, rgba(0,3,2,0.45) 100%);
+    border: 1px solid rgba(60,150,40,0.32);
     border-top: 1px solid rgba(136,255,0,0.18);
     border-left: 1px solid rgba(136,255,0,0.10);
     border-radius: var(--radius); padding: 24px; margin-bottom: 16px;
     position: relative; overflow: hidden; z-index: 1;
-    box-shadow:
-      0 2px 0 rgba(136,255,0,0.08),
-      0 8px 24px rgba(0,0,0,0.55),
-      0 24px 64px rgba(0,0,0,0.5),
-      0 48px 80px rgba(0,0,0,0.3),
-      inset 0 1px 0 rgba(136,255,0,0.12),
-      inset 0 0 60px rgba(136,255,0,0.02);
+    box-shadow: var(--glass-light), inset 0 0 60px rgba(136,255,0,0.02);
   }
   /* Animated cyan trace across top */
   .card::before {
@@ -765,6 +776,14 @@
     color: var(--accent); border-color: rgba(136,255,0,0.4);
     box-shadow: var(--glow-sm); transform: translateY(-1px);
   }
+  /* Plain buttons (Accept, Decline, Cancel...) had no colours of their own and showed
+     the browser's white box */
+  .btn:not(.btn-primary):not(.btn-ghost):not(.composer-send) {
+    background: linear-gradient(180deg, rgba(200,255,160,0.16) 0%, rgba(30,70,30,0.35) 48%, rgba(0,18,10,0.7) 52%, rgba(0,26,14,0.8) 100%);
+    border: 1px solid rgba(136,255,0,0.3); color: var(--text);
+    box-shadow: inset 0 1px 0 rgba(235,255,210,0.25);
+  }
+  .btn:not(.btn-primary):not(.btn-ghost):not(.composer-send):hover { box-shadow: var(--glow-sm), inset 0 1px 0 rgba(235,255,210,0.4); }
   .btn-sm { padding: 5px 14px; font-size: 10px; letter-spacing: 1.5px; }
 
   /* ── INPUTS ── */
@@ -799,7 +818,7 @@
     box-shadow: inset 0 4px 10px rgba(0,0,0,0.85), inset 0 -1px 0 rgba(200,255,140,0.3), 0 0 10px rgba(136,255,0,0.5), 0 0 26px rgba(136,255,0,0.22);
   }
   .composer textarea, .composer textarea:focus {
-    flex: 1; min-width: 0; display: block; resize: none;
+    flex: 1; min-width: 0; display: block; resize: none; overflow-x: hidden;
     min-height: 48px; padding: 12px 8px 12px 6px; line-height: 24px;
     background: none; border: none; border-radius: 0; box-shadow: none;
   }
@@ -885,7 +904,8 @@
   /* ── AUDIO PLAYER ── */
   .player-bar {
     position: fixed;
-    bottom: calc(25vh - 145px);
+    bottom: calc(25vh / var(--ui, 1) - 145px);
+    zoom: var(--ui, 1);
     left: 5px;
     width: 365px;
     z-index: 1000;
@@ -1040,18 +1060,13 @@
   /* ── STAT TILES ── */
   .stat-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-bottom: 28px; }
   .stat-tile {
-    background: linear-gradient(160deg, rgba(0,22,13,0.55) 0%, rgba(0,10,5,0.35) 50%, rgba(0,3,2,0.42) 100%);
-    border: 1px solid rgba(6,51,34,0.9);
+    background: var(--gloss), linear-gradient(160deg, rgba(0,22,13,0.55) 0%, rgba(0,10,5,0.35) 50%, rgba(0,3,2,0.42) 100%);
+    border: 1px solid rgba(60,150,40,0.32);
     border-top: 1px solid rgba(136,255,0,0.18);
     border-left: 1px solid rgba(136,255,0,0.10);
     border-radius: var(--radius); padding: 22px; position: relative; overflow: hidden;
     animation: float 7s ease-in-out infinite;
-    box-shadow:
-      0 2px 0 rgba(136,255,0,0.08),
-      0 8px 20px rgba(0,0,0,0.55),
-      0 20px 48px rgba(0,0,0,0.45),
-      inset 0 1px 0 rgba(136,255,0,0.12),
-      inset 0 0 40px rgba(136,255,0,0.02);
+    box-shadow: var(--glass-light), inset 0 0 60px rgba(136,255,0,0.02);
   }
   .stat-tile:nth-child(2) { animation-delay: -2.3s; }
   .stat-tile:nth-child(3) { animation-delay: -4.6s; }
@@ -1232,20 +1247,14 @@
       box-shadow: 0 0 18px #88ff0088, 0 0 40px #44cc0044, inset 0 1px 0 rgba(255,255,255,0.3) !important;
     }
 
-    /* ── Denser grid plane on mobile — double the line frequency ── */
-    /* ── Slower scroll + raised front end + thinner lines ── */
-    .app-bg-floor,
-    .onboard-grid-floor {
-      /* !important: .onboard-grid-floor's own rule (further down) sets 80px and would win */
-      --grid-tile: 20px !important;
-      transform: perspective(600px) rotateX(88deg) translateY(35%) !important;
+    .horizon {
+      height: 160px; top: calc(var(--horizon) - 80px);
+      background:
+        radial-gradient(ellipse 58% 1.4px at 50% 50%, rgba(215,255,150,0.85), transparent),
+        radial-gradient(ellipse 60% 14px at 50% 50%, rgba(150,255,50,0.34), transparent),
+        radial-gradient(ellipse 70% 44% at 50% 50%, rgba(0,220,150,0.17), transparent);
     }
-    .grid-lines {
-      background-image:
-        linear-gradient(rgba(136,255,0,0.38) 0.5px, transparent 0.5px),
-        linear-gradient(90deg, rgba(136,255,0,0.38) 0.5px, transparent 0.5px) !important;
-    }
-    .grid-track { animation-duration: 14s !important; }
+    .orb-dial { display: none; }
 
     /* ── Main: full viewport, slides in from right when nav retracts ── */
     .main {
@@ -1404,16 +1413,6 @@
     position: relative; overflow: hidden;
     padding-bottom: 0;
   }
-  .onboard-grid-floor {
-    position: absolute; pointer-events: none; z-index: 0;
-    left: -50%; right: -50%;
-    top: 0%; bottom: -5%;
-    transform: perspective(600px) rotateX(82deg) translateY(35%);
-    transform-origin: 50% 50%;
-    mask-image: linear-gradient(180deg, transparent 0%, black 15%, black 100%);
-    overflow: hidden;
-    --grid-tile: 80px;
-  }
   .onboard-grid-fog {
     position: absolute; inset: 0; pointer-events: none; z-index: 1;
     background: linear-gradient(180deg, #020800 0%, rgba(2,8,0,0.0) 38%, rgba(2,8,0,0.0) 100%);
@@ -1438,6 +1437,8 @@
       0 0 55px rgba(136,255,0,0.4),
       0 0 90px rgba(136,255,0,0.2);
   }
+
+  .onboard-title, .onboard-scroll, .onboard-scroll-bar { zoom: var(--ui, 1); }
 
   /* ── MISC ── */
   .action-btn {

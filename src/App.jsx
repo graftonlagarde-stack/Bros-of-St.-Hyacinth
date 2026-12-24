@@ -5,7 +5,8 @@ import { API_BASE, api, store } from "./lib/api";
 import { bodyWeightScroll } from "./lib/exercises";
 import { PERMANENT_TRACKS } from "./pages/bible/tracks";
 import { PlayerBar } from "./player/PlayerBar";
-import { Orb } from "./scene/Orb";
+import { Floor } from "./scene/Floor";
+import { Orb, OrbDial } from "./scene/Orb";
 import { Scene } from "./scene/Scene";
 import {
   AudioPage, AuthScreen, BoardPage, MeetPage, ProfilePage, RulePage, TopChartsPage, WorkoutPage, warm, warmAll,
@@ -161,7 +162,7 @@ export default function App() {
   return (
     <>
       
-      <div className="app-bg"><div className="app-bg-floor"><div className="grid-track"><div className="grid-lines" /></div></div></div>
+      <div className="app-bg"><Floor /></div>
       <div className="grid-stars" />
       {/* Landscape mode blocker */}
       <div className="landscape-block" style={{
@@ -228,6 +229,7 @@ export default function App() {
                 </>
             }
           </div>
+          <OrbDial />
           {/* Orb — click to toggle nav */}
           <div ref={orbWrapRef} className="xbox-orb-wrap" onClick={() => setNavExpanded(v => !v)}
             style={{}}>

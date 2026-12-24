@@ -57,3 +57,17 @@ export const Orb = memo(function Orb() {
     </>
   );
 });
+
+// Instrument marks around the orb, above and below the menu (computers only)
+const arc = (r, from, to) => {
+  const p = (d) => [r * Math.cos((d * Math.PI) / 180), r * Math.sin((d * Math.PI) / 180)].map((n) => n.toFixed(2)).join(" ");
+  return `M${p(from)}A${r} ${r} 0 0 1 ${p(to)}`;
+};
+export const OrbDial = memo(function OrbDial() {
+  return (
+    <svg className="orb-dial" viewBox="-270 -270 540 540" fill="none" aria-hidden="true">
+      <g stroke="#88ff00" strokeWidth="2" opacity="0.6"><path d={arc(238, -74, -51)} /><path d={arc(238, 51, 66)} /></g>
+      <g stroke="#00ffcc" strokeWidth="7" strokeDasharray="1.5 7" opacity="0.45"><path d={arc(252, -80, -52)} /><path d={arc(252, 52, 62)} /></g>
+    </svg>
+  );
+});
