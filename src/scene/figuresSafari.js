@@ -35,11 +35,13 @@ function stagedFigure(host, { reach, setup, extra = {} }) {
       fit();
       extra.layout?.(size, mobile);
     },
+    prepare: () => (loading ??= setup(scene, host.isMobile())
+      .then((m) => { model = m; model.turn(host.isMobile()); lastDraw = 0; model.restart(); })
+      .catch((e) => { loading = null; console.warn("Figure load:", e); })),
     start() {
       showing = true; lastDraw = 0;
       attach();
-      loading ??= setup(scene, host.isMobile()).then((m) => { model = m; model.turn(host.isMobile()); lastDraw = 0; model.restart(); })
-        .catch((e) => { loading = null; console.warn("Figure load:", e); });
+      me.prepare();
       if (model) model.restart();
     },
     stop() { showing = false; returnStage(me); renderer = null; },

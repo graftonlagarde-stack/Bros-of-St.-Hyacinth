@@ -87,7 +87,18 @@ export function createScene(root) {
   };
   window.addEventListener("resize", onResize);
 
-  const later = setTimeout(() => preloadModels(needsCanvasForAlpha), 2500);
+  // Once things are quiet, fetch the models and get the other pages' figures ready,
+  // one at a time and only while the browser has nothing else to do.
+  const idle = window.requestIdleCallback ? (f) => requestIdleCallback(f) : (f) => setTimeout(f, 300);
+  let over = false;
+  const later = setTimeout(async () => {
+    await preloadModels(needsCanvasForAlpha);
+    for (const name of ["topcharts", "boards", "meet", "audio", "workout"]) {
+      await new Promise((r) => idle(r));
+      if (over) return;
+      await actor(name).impl.prepare?.();
+    }
+  }, 2500);
 
   return {
     show(name, mobile) {
@@ -97,16 +108,23 @@ export function createScene(root) {
       current = name;
       if (!name) return;
       const a = actor(name);
-      a.showing = true; a.goneAt = 0;
-      a.impl.start();
-      a.timer = setTimeout(() => { a.el.style.opacity = "0.85"; }, 250);
-      wake();
+      a.showing = true;
+      // The page itself is drawn first; its figure, which fades in anyway, starts right after
+      clearTimeout(a.begin);
+      a.begin = setTimeout(() => {
+        if (!a.showing) return;
+        a.goneAt = 0;
+        a.impl.start();
+        a.timer = setTimeout(() => { a.el.style.opacity = "0.85"; }, 200);
+        wake();
+      }, 50);
     },
     destroy() {
+      over = true;
       clearTimeout(later);
       window.removeEventListener("resize", onResize);
       cancelAnimationFrame(raf);
-      for (const k in actors) { clearTimeout(actors[k].timer); actors[k].impl.stop(); actors[k].impl.dispose?.(); actors[k].el.remove(); }
+      for (const k in actors) { clearTimeout(actors[k].timer); clearTimeout(actors[k].begin); actors[k].impl.stop(); actors[k].impl.dispose?.(); actors[k].el.remove(); }
       current = null;
     },
   };

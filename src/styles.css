@@ -574,6 +574,12 @@
     filter: drop-shadow(0 0 6px rgba(136,255,0,0.5)) drop-shadow(0 0 18px rgba(136,255,0,0.25));
     animation: energyBeat 5s ease-in-out infinite;
   }
+  /* The same slow pulse, redrawn 10 times a second instead of 60: each redraw moves the
+     glow by about a pixel, so it looks identical, but the browser is free in between.
+     (The numbers are the ease-in-out curve in 25 small steps.) */
+  @supports (animation-timing-function: linear(0, 1)) {
+    .avatar, .avatar-photo { animation-timing-function: linear(0.0008 0.00% 4.00%,0.0070 4.00% 8.00%,0.0197 8.00% 12.00%,0.0392 12.00% 16.00%,0.0658 16.00% 20.00%,0.0993 20.00% 24.00%,0.1400 24.00% 28.00%,0.1874 28.00% 32.00%,0.2411 32.00% 36.00%,0.3005 36.00% 40.00%,0.3643 40.00% 44.00%,0.4313 44.00% 48.00%,0.5000 48.00% 52.00%,0.5687 52.00% 56.00%,0.6357 56.00% 60.00%,0.6995 60.00% 64.00%,0.7589 64.00% 68.00%,0.8126 68.00% 72.00%,0.8600 72.00% 76.00%,0.9007 76.00% 80.00%,0.9342 80.00% 84.00%,0.9608 84.00% 88.00%,0.9803 88.00% 92.00%,0.9930 92.00% 96.00%,0.9992 96.00% 100.00%); }
+  }
   .avatar-photo img {
     width: 100%; height: 100%; object-fit: cover; display: block;
   }

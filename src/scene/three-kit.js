@@ -19,7 +19,7 @@ export async function loadModel(url) {
 export function preloadModels(safari) {
   const list = ["/Idle_To_Push_Up.glb", "/Push_Up.glb", "/Warming_Up.glb", "/Talking_On_A_Cell_Phone.glb", "/Talking.glb", "/Praying.glb"];
   if (safari) list.push("/Mary_Statue.glb");
-  list.reduce((p, url) => p.then(() => {
+  return list.reduce((p, url) => p.then(() => {
     files[url] ??= fetch(url).then((r) => { if (!r.ok) throw new Error(url); return r.arrayBuffer(); }).catch((e) => { delete files[url]; throw e; });
     return files[url].catch(() => {});
   }), Promise.resolve());

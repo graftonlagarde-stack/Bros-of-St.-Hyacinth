@@ -70,6 +70,7 @@ export function makeVideoLookFigure(host, name, extras = {}) {
       if (renderer) place(renderer.domElement, box);
       extras.layout?.(size, mobile);
     },
+    prepare: () => (loading ??= load()),
     start() {
       showing = true; began = performance.now();
       loading ??= load();

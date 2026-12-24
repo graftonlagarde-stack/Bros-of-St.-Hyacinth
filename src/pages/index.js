@@ -1,6 +1,6 @@
 // Each page is its own download. The one you open comes first and the rest follow
 // quietly in the background, so switching pages never waits.
-import { lazy, memo } from "react";
+import { createElement, memo } from "react";
 
 const loaders = {
   AuthScreen: () => import("./auth/AuthScreen"),
@@ -16,16 +16,24 @@ const loaders = {
 // After an update goes live, a tab left open may ask for a page file that no longer
 // exists. Reload once to pick up the new version.
 const RELOAD_KEY = "bsh-page-reload";
-const get = (name) => loaders[name]().then((m) => {
+const loaded = {}, waiting = {}, failed = {};
+const load = (name) => (waiting[name] ??= loaders[name]().then((m) => {
   sessionStorage.removeItem(RELOAD_KEY);
-  return { default: memo(m[name]) };
-}).catch((e) => {
-  if (sessionStorage.getItem(RELOAD_KEY)) throw e;
-  sessionStorage.setItem(RELOAD_KEY, "1");
-  window.location.reload();
-  return new Promise(() => {});
+  loaded[name] = memo(m[name]);
+}));
+
+// A page whose code is already here appears in the same instant it is asked for;
+// otherwise React waits for the download (the Suspense in App.jsx).
+const page = (name) => memo(function Page(props) {
+  if (loaded[name]) return createElement(loaded[name], props);
+  if (failed[name]) { const e = failed[name]; delete failed[name]; throw e; }
+  throw load(name).catch((e) => {
+    if (sessionStorage.getItem(RELOAD_KEY)) { delete waiting[name]; failed[name] = e; return; }
+    sessionStorage.setItem(RELOAD_KEY, "1");
+    window.location.reload();
+    return new Promise(() => {});
+  });
 });
-const page = (name) => lazy(() => get(name));
 
 export const AuthScreen = page("AuthScreen");
 export const WorkoutPage = page("WorkoutPage");
@@ -36,5 +44,5 @@ export const AudioPage = page("AudioPage");
 export const RulePage = page("RulePage");
 export const ProfilePage = page("ProfilePage");
 
-export const warm = (name) => loaders[name]().catch(() => {});
+export const warm = (name) => load(name).catch(() => { delete waiting[name]; });
 export const warmAll = () => Object.keys(loaders).filter((n) => n !== "AuthScreen").reduce((p, n) => p.then(() => warm(n)), Promise.resolve());
