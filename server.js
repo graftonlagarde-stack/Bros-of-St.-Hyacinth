@@ -81,6 +81,11 @@ const upload = multer({
   storage: multer.memoryStorage(),
   limits:  { fileSize: 100 * 1024 * 1024 }, // 100 MB max
 });
+// Profile photos: the app sends a 600x600 crop, so 10 MB is far more than it needs
+const avatarUpload = multer({
+  storage: multer.memoryStorage(),
+  limits:  { fileSize: 10 * 1024 * 1024 },
+});
 
 // ── Web Push (VAPID) ──────────────────────────────────────────────────────────
 // Generate keys once with: node -e "const wp=require('web-push');console.log(wp.generateVAPIDKeys())"
@@ -637,6 +642,19 @@ async function initDb() {
   await db.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS chat_alias_name TEXT;`);
   await db.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS chat_alias_avatar_url TEXT;`);
   await db.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS chat_alias_avatar_public_id TEXT;`);
+  // Who reacted, so global chat can show his chat alias instead of his real name.
+  // alias = the alias he had at the time, shown if his account is later deleted.
+  await db.query(`ALTER TABLE reactions ADD COLUMN IF NOT EXISTS user_id INTEGER;`);
+  await db.query(`ALTER TABLE reactions ADD COLUMN IF NOT EXISTS alias TEXT;`);
+  // Older reactions carry only a real name: link each to its member where exactly one has that name
+  await db.query(`
+    UPDATE reactions r SET user_id = m.id, alias = m.chat_alias_name
+    FROM (
+      SELECT MIN(id) AS id, first_name || ' ' || last_name AS name, MIN(chat_alias_name) AS chat_alias_name
+      FROM users GROUP BY first_name || ' ' || last_name HAVING COUNT(*) = 1
+    ) m
+    WHERE r.user_id IS NULL AND r.username = m.name;
+  `);
   await db.query(`ALTER TABLE session_sets ADD COLUMN IF NOT EXISTS migrated BOOLEAN NOT NULL DEFAULT FALSE;`);
 
   // Step 1: Mark all pre-launch session_sets as migrated (catches any rows from broken migrations)
@@ -874,6 +892,20 @@ const shapeUser = (u) => ({
   chatAliasAvatarUrl: u.chat_alias_avatar_url || null,
 });
 
+// Middleware: refuse accounts still waiting for approval. Placed before any file
+// upload handler, so a refused upload is never read into memory.
+const requireMember = async (req, res, next) => {
+  try {
+    const { rows } = await db.query("SELECT role FROM users WHERE id = $1", [req.userId]);
+    if (!rows[0] || rows[0].role === "new_user")
+      return res.status(403).json({ error: "Your account is awaiting admin approval." });
+    next();
+  } catch (err) {
+    console.error("requireMember:", err.message);
+    return res.status(500).json({ error: "Server error." });
+  }
+};
+
 // Middleware: require arch_admin or admin role
 const requireAdmin = async (req, res, next) => {
   try {
@@ -889,12 +921,24 @@ const requireAdmin = async (req, res, next) => {
 };
 
 // ── Helper: load reactions for an array of message ids ────────────────────────
-async function loadReactions(messageIds) {
+// In global chat a member with an alias is listed under it, as his messages are; chapter
+// chat uses real names. The viewer's own reactions always come back under his real name,
+// which only he receives: the app uses it to mark them as "You".
+async function loadReactions(messageIds, viewerId) {
   if (!messageIds.length) return {};
   const placeholders = messageIds.map((_, i) => `$${i + 1}`).join(", ");
   const { rows } = await db.query(
-    `SELECT message_id, emoji, username FROM reactions WHERE message_id IN (${placeholders})`,
-    messageIds
+    `SELECT r.message_id, r.emoji,
+            CASE
+              WHEN m.chapter_id IS NOT NULL OR r.user_id = $${messageIds.length + 1} THEN r.username
+              WHEN u.id IS NULL THEN COALESCE(r.alias, r.username)
+              ELSE COALESCE(u.chat_alias_name, r.username)
+            END AS username
+     FROM reactions r
+     JOIN messages m ON m.id = r.message_id
+     LEFT JOIN users u ON u.id = r.user_id
+     WHERE r.message_id IN (${placeholders})`,
+    [...messageIds, viewerId]
   );
   const map = {};
   for (const r of rows) {
@@ -1458,8 +1502,8 @@ app.get("/api/workout/session/today", requireAuth, async (req, res) => {
     `, [req.userId, today, Date.now()]);
     const session = sessRows[0];
     const { rows: sets } = await db.query(
-      "SELECT * FROM session_sets WHERE session_id = $1 AND migrated = FALSE ORDER BY created_at ASC",
-      [session.id]
+      "SELECT * FROM session_sets WHERE session_id = $1 AND user_id = $2 AND migrated = FALSE ORDER BY created_at ASC",
+      [session.id, req.userId]
     );
     res.json({ session, sets: sets.map(shapeSet) });
   } catch (err) {
@@ -1473,6 +1517,12 @@ app.post("/api/workout/session/:sessionId/sets", requireAuth, async (req, res) =
   try {
     const { exercise, setType, weight, reps, durationSeconds } = req.body;
     if (!exercise || !setType) return res.status(400).json({ error: "exercise and setType required" });
+    // The workout must be the caller's own
+    const { rows: own } = await db.query(
+      "SELECT id FROM workout_sessions WHERE id = $1 AND user_id = $2",
+      [req.params.sessionId, req.userId]
+    );
+    if (!own[0]) return res.status(404).json({ error: "Workout not found" });
     const { rows } = await db.query(`
       INSERT INTO session_sets (session_id, user_id, exercise, set_type, weight, reps, duration_seconds, created_at)
       VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING *
@@ -1745,7 +1795,7 @@ function shapeSet(row) {
 // UPLOAD ROUTE — proxies file to Cloudinary, tracks public_id in pending_uploads
 // ─── AVATAR ROUTES ────────────────────────────────────────────────────────────
 // POST /api/profile/avatar — upload a profile picture
-app.post("/api/profile/avatar", requireAuth, upload.single("file"), async (req, res) => {
+app.post("/api/profile/avatar", requireAuth, avatarUpload.single("file"), async (req, res) => {
   try {
     if (!req.file) return res.status(400).json({ error: "No file provided." });
     // Delete old avatar from Cloudinary if exists
@@ -1806,7 +1856,7 @@ app.get("/api/profile/chat-alias", requireAuth, async (req, res) => {
 });
 
 // PUT /api/profile/chat-alias — set or clear alias name
-app.put("/api/profile/chat-alias", requireAuth, async (req, res) => {
+app.put("/api/profile/chat-alias", requireAuth, requireMember, async (req, res) => {
   try {
     const name = req.body.name?.trim() || null;
     await db.query(
@@ -1821,7 +1871,7 @@ app.put("/api/profile/chat-alias", requireAuth, async (req, res) => {
 });
 
 // POST /api/profile/chat-alias/avatar — upload chat alias photo
-app.post("/api/profile/chat-alias/avatar", requireAuth, upload.single("file"), async (req, res) => {
+app.post("/api/profile/chat-alias/avatar", requireAuth, requireMember, avatarUpload.single("file"), async (req, res) => {
   try {
     if (!req.file) return res.status(400).json({ error: "No file provided." });
     const { rows } = await db.query("SELECT chat_alias_avatar_public_id FROM users WHERE id = $1", [req.userId]);
@@ -1866,7 +1916,7 @@ app.delete("/api/profile/chat-alias/avatar", requireAuth, async (req, res) => {
 
 // ─────────────────────────────────────────────────────────────────────────────
 
-app.post("/api/upload", requireAuth, upload.single("file"), async (req, res) => {
+app.post("/api/upload", requireAuth, requireMember, upload.single("file"), async (req, res) => {
   try {
     if (!req.file) return res.status(400).json({ error: "No file provided." });
 
@@ -1907,6 +1957,17 @@ async function incrementUnread(userId, type = "global-chat") {
   return rows[0]?.count ?? 1;
 }
 
+// Browsers' push services are always public https addresses. Anything else is refused,
+// both when a device signs up and (through the agent's lookup) when connecting.
+function isPushEndpoint(endpoint) {
+  if (typeof endpoint !== "string" || endpoint.length > 2048) return false;
+  let u;
+  try { u = new URL(endpoint); } catch { return false; }
+  const host = u.hostname.replace(/^\[|\]$/g, "");
+  return u.protocol === "https:" && !(net.isIP(host) && isBlockedAddress(host));
+}
+const pushAgent = new https.Agent({ lookup: safeLookup });
+
 async function sendPushToUser(userId, payload) {
   if (!process.env.VAPID_PUBLIC_KEY || !process.env.VAPID_PRIVATE_KEY) return;
   try {
@@ -1919,10 +1980,12 @@ async function sendPushToUser(userId, payload) {
       [userId]
     );
     for (const sub of rows) {
+      if (!isPushEndpoint(sub.endpoint)) continue;
       try {
         await webpush.sendNotification(
           { endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } },
-          JSON.stringify(fullPayload)
+          JSON.stringify(fullPayload),
+          { agent: pushAgent, timeout: 15000 }
         );
       } catch (err) {
         if (err.statusCode >= 400) {
@@ -2044,11 +2107,45 @@ function fetchPreviewHtml(startUrl, headers, { maxBytes = 262144, maxRedirects =
   return attempt(startUrl, maxRedirects);
 }
 
+// Both readers below go through the page once, whatever it contains, so a page built to
+// be slow to read cannot tie up the server.
+
+// Every <meta ...> tag, as raw text (tags may span several lines).
+function findMetaTags(html) {
+  const tags = [];
+  const open = /<meta/gi;
+  let m;
+  while ((m = open.exec(html)) !== null) {
+    const end = html.indexOf(">", open.lastIndex);
+    if (end === -1) break;
+    tags.push(html.slice(m.index, end + 1));
+    open.lastIndex = end + 1;
+  }
+  return tags;
+}
+
+// The text of the first <title> that holds 1 to 300 characters, or null.
+function findTitle(html) {
+  const open = /<title/gi;
+  let end = -1;
+  while (open.exec(html) !== null) {
+    if (end >= open.lastIndex) continue; // same tag as the last try, which had no usable title
+    end = html.indexOf(">", open.lastIndex);
+    if (end === -1) return null;
+    const close = /<\/title>/gi;
+    close.lastIndex = 1; // at least one character
+    const text = html.slice(end + 1, end + 1 + 300 + "</title>".length);
+    const c = close.exec(text);
+    if (c) return text.slice(0, c.index);
+  }
+  return null;
+}
+
 // GET /api/link-preview?url=... — fetches rich preview data for any URL.
 // Strategy:
 //   1. Try oEmbed (YouTube, Vimeo, Twitter/X support it natively — returns title+thumbnail)
 //   2. Fall back to scraping Open Graph / Twitter Card meta tags from the HTML
-app.get("/api/link-preview", requireAuth, async (req, res) => {
+app.get("/api/link-preview", requireAuth, requireMember, async (req, res) => {
   const { url } = req.query;
   if (!url) return res.status(400).json({ error: "url is required" });
   let parsed;
@@ -2107,29 +2204,27 @@ app.get("/api/link-preview", requireAuth, async (req, res) => {
       "Accept-Language": "en-US,en;q=0.5",
     });
 
-    const metaTags = [];
-    const metaRe   = /<meta[\s\S]*?>/gi;
-    let m;
-    while ((m = metaRe.exec(html)) !== null) metaTags.push(m[0]);
-
-    const getAttr = (tag, attr) => {
-      const rx = new RegExp(`\\b${attr}\\s*=\\s*(?:"([^"]*?)"|'([^']*?)'|([^\\s/>]+))`, "i");
-      const x  = rx.exec(tag);
+    const attrRe = (attr) => new RegExp(`\\b${attr}\\s*=\\s*(?:"([^"]*?)"|'([^']*?)'|([^\\s/>]+))`, "i");
+    const PROPERTY = attrRe("property"), NAME = attrRe("name"), CONTENT = attrRe("content");
+    const getAttr = (tag, rx) => {
+      const x = rx.exec(tag);
       return x ? (x[1] ?? x[2] ?? x[3] ?? "").trim() : null;
     };
+    // Each name's first non-empty value
+    const metaValues = new Map();
+    for (const tag of findMetaTags(html)) {
+      const prop = (getAttr(tag, PROPERTY) || getAttr(tag, NAME) || "").toLowerCase();
+      if (!prop || metaValues.has(prop)) continue;
+      const v = getAttr(tag, CONTENT);
+      if (v) metaValues.set(prop, v);
+    }
     const getMeta = (...names) => {
-      for (const name of names) {
-        const lc = name.toLowerCase();
-        for (const tag of metaTags) {
-          const prop = (getAttr(tag, "property") || getAttr(tag, "name") || "").toLowerCase();
-          if (prop === lc) { const v = getAttr(tag, "content"); if (v) return v; }
-        }
-      }
+      for (const name of names) if (metaValues.has(name)) return metaValues.get(name);
       return null;
     };
 
-    const titleMatch = html.match(/<title[^>]*>([\s\S]{1,300}?)<\/title>/i);
-    const rawTitle   = titleMatch ? titleMatch[1].replace(/\s+/g, " ").trim() : null;
+    const titleText = findTitle(html);
+    const rawTitle  = titleText !== null ? titleText.replace(/\s+/g, " ").trim() : null;
 
     const title       = getMeta("og:title", "twitter:title") || rawTitle;
     const description = getMeta("og:description", "twitter:description", "description");
@@ -2159,7 +2254,7 @@ app.get("/api/push/vapid-public-key", (req, res) => {
 app.post("/api/push/subscribe", requireAuth, async (req, res) => {
   try {
     const { endpoint, keys } = req.body;
-    if (!endpoint || !keys?.p256dh || !keys?.auth)
+    if (!isPushEndpoint(endpoint) || !keys?.p256dh || !keys?.auth)
       return res.status(400).json({ error: "Invalid subscription object." });
     await db.query(`
       INSERT INTO push_subscriptions (user_id, endpoint, p256dh, auth)
@@ -2238,7 +2333,7 @@ app.get("/api/board/messages", requireAuth, async (req, res) => {
       rows.reverse();
     }
     const ids = rows.map(r => Number(r.id));
-    const reactionsMap = ids.length > 0 ? await loadReactions(ids) : {};
+    const reactionsMap = ids.length > 0 ? await loadReactions(ids, req.userId) : {};
     const isArchAdmin = req.userRole === "arch_admin";
     return res.json(rows.map(r => shapeMessage(r, reactionsMap, isArchAdmin)));
   } catch (err) {
@@ -2294,7 +2389,7 @@ app.post("/api/board/messages", requireAuth, async (req, res) => {
       "SELECT DISTINCT ps.user_id FROM push_subscriptions ps JOIN users u ON u.id = ps.user_id WHERE ps.user_id != $1 AND u.role != 'new_user'",
       [req.userId]
     );
-    const senderName = displayName(user);
+    const senderName = user.chat_alias_name || displayName(user); // the name shown in global chat
     const pushBody = text?.trim()
       ? `${senderName}: ${text.trim().slice(0, 80)}`
       : `${senderName} sent a file`;
@@ -2344,7 +2439,12 @@ app.delete("/api/board/messages/:id", requireAuth, async (req, res) => {
   }
 });
 
-app.post("/api/board/reactions", requireAuth, async (req, res) => {
+// A reaction must be an emoji (every one in the app's picker qualifies), not free text
+const isEmoji = (v) => typeof v === "string" && v.length <= 40 &&
+  /^[\p{Emoji}\p{Emoji_Component}]+$/u.test(v) &&
+  /[\p{Extended_Pictographic}\p{Regional_Indicator}\u20E3]/u.test(v);
+
+app.post("/api/board/reactions", requireAuth, requireMember, async (req, res) => {
   try {
     const { rows: userRows } = await db.query("SELECT * FROM users WHERE id = $1", [req.userId]);
     const user = userRows[0];
@@ -2353,18 +2453,35 @@ app.post("/api/board/reactions", requireAuth, async (req, res) => {
     const { messageId, emoji } = req.body;
     if (!messageId) return res.status(400).json({ error: "messageId is required." });
 
-    const name = displayName(user);
+    if (emoji !== null && emoji !== undefined && !isEmoji(emoji))
+      return res.status(400).json({ error: "Reactions must be an emoji." });
+
+    const { rows: targetRows } = await db.query("SELECT chapter_id FROM messages WHERE id = $1", [messageId]);
+    if (!targetRows[0]) return res.status(404).json({ error: "Message not found." });
+    const chapterId = targetRows[0].chapter_id;
+    // Chapter messages: that chapter's approved members (and the arch-admin) only
+    if (chapterId && user.role !== "arch_admin") {
+      const { rows: cmRows } = await db.query(
+        "SELECT id FROM chapter_memberships WHERE chapter_id = $1 AND user_id = $2 AND status = 'approved'",
+        [chapterId, req.userId]
+      );
+      if (!cmRows[0]) return res.status(403).json({ error: "Forbidden." });
+    }
+
+    const realName = displayName(user);
+    // The name others see: his alias in global chat, his real name in chapter chat
+    const name = (!chapterId && user.chat_alias_name) ? user.chat_alias_name : realName;
     await db.query(
-      "DELETE FROM reactions WHERE message_id = $1 AND username = $2",
-      [messageId, name]
+      "DELETE FROM reactions WHERE message_id = $1 AND (user_id = $2 OR (user_id IS NULL AND username = $3))",
+      [messageId, req.userId, realName]
     );
     if (emoji !== null && emoji !== undefined) {
       await db.query(
-        "INSERT INTO reactions (message_id, emoji, username) VALUES ($1,$2,$3) ON CONFLICT DO NOTHING",
-        [messageId, emoji, name]
+        "INSERT INTO reactions (message_id, emoji, username, user_id, alias) VALUES ($1,$2,$3,$4,$5) ON CONFLICT DO NOTHING",
+        [messageId, emoji, realName, req.userId, user.chat_alias_name || null]
       );
     }
-    const reactionsMap = await loadReactions([Number(messageId)]);
+    const reactionsMap = await loadReactions([Number(messageId)], req.userId);
 
     // Push notification — notify the message author if someone else reacted
     if (emoji !== null && emoji !== undefined) {
@@ -2394,8 +2511,8 @@ app.post("/api/board/reactions", requireAuth, async (req, res) => {
 // ADMIN ROUTES
 // ═════════════════════════════════════════════════════════════════════════════
 
-// GET /api/users — all users (any authenticated user, for meeting invites etc.)
-app.get("/api/users", requireAuth, async (req, res) => {
+// GET /api/users — all users (any approved member, for meeting invites etc.)
+app.get("/api/users", requireAuth, requireMember, async (req, res) => {
   try {
     const { rows } = await db.query(
       "SELECT id, first_name, last_name, avatar_url FROM users WHERE role != 'new_user' ORDER BY first_name ASC",
@@ -2567,7 +2684,7 @@ async function isChapterAdmin(userId, chapterId) {
 }
 
 // GET /api/chapters — list all active chapters with member count and admin name
-app.get("/api/chapters", requireAuth, async (req, res) => {
+app.get("/api/chapters", requireAuth, requireMember, async (req, res) => {
   try {
     const { rows } = await db.query(`
       SELECT
@@ -2964,7 +3081,7 @@ app.get("/api/chapters/:id/messages", requireAuth, async (req, res) => {
       // Initial load: only the newest page
       ({ rows } = await db.query(`SELECT m.*, u.avatar_url FROM messages m LEFT JOIN users u ON u.id = m.user_id WHERE m.chapter_id = $1 AND (u.role IS NULL OR u.role != 'new_user') ORDER BY m.ts DESC LIMIT $2`, [chapterId, limit]));
     }
-    const reactionsMap = await loadReactions(rows.map(r => r.id));
+    const reactionsMap = await loadReactions(rows.map(r => r.id), req.userId);
     res.json(rows.map(r => shapeMessage(r, reactionsMap)));
   } catch (err) {
     console.error("GET /api/chapters/:id/messages:", err);
