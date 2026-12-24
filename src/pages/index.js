@@ -23,6 +23,25 @@ const load = (name) => (waiting[name] ??= loaders[name]().then((m) => {
   loaded[name] = memo(m[name]);
 }).catch((e) => { delete waiting[name]; throw e; }));
 
+// Is it the connection, or has the site been updated? Only an update is cured by reloading;
+// reloading without a connection would lose the whole site, and any call in progress.
+const siteUpdated = async () => {
+  const html = await (await fetch("/?fresh=" + Date.now(), { cache: "no-store" })).text();
+  const mine = document.querySelector('script[type="module"][src]')?.getAttribute("src");
+  return !!mine && html.includes('id="root"') && !html.includes(mine);
+};
+const loadPatiently = async (name, given) => {
+  for (let wait = 500; !given(); wait = Math.min(wait * 2, 5000)) {
+    try { return await load(name); } catch (e) { console.warn("Page load:", e); }
+    if (!sessionStorage.getItem(RELOAD_KEY) && await siteUpdated().catch(() => false) && !given()) {
+      sessionStorage.setItem(RELOAD_KEY, "1");
+      window.location.reload();
+      return;
+    }
+    await new Promise((r) => setTimeout(r, wait));
+  }
+};
+
 // A page whose code is already here appears in the same instant it is asked for.
 // Otherwise it is drawn the moment its code lands: React's own waiting (Suspense)
 // treats that as unimportant work, and on a busy computer it could take seconds.
@@ -31,13 +50,7 @@ const page = (name) => memo(function Page(props) {
   useEffect(() => {
     if (loaded[name]) return;
     let gone = false;
-    load(name).then(() => { if (!gone) flushSync(redraw); }).catch((e) => {
-      if (gone) return;
-      console.warn("Page load:", e);
-      if (sessionStorage.getItem(RELOAD_KEY)) return;
-      sessionStorage.setItem(RELOAD_KEY, "1");
-      window.location.reload();
-    });
+    loadPatiently(name, () => gone).then(() => { if (!gone && loaded[name]) flushSync(redraw); });
     return () => { gone = true; };
   }, []);
   return loaded[name] ? createElement(loaded[name], props) : null;
