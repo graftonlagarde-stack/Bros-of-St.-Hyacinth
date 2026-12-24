@@ -39,7 +39,7 @@ export function createScene(root) {
   const actor = (name) => {
     if (actors[name]) return actors[name];
     const el = document.createElement("div");
-    el.style.cssText = "position:fixed;top:0;right:0;pointer-events:none;z-index:-1;opacity:0;transition:opacity 0.5s ease";
+    el.style.cssText = "position:fixed;top:0;right:0;pointer-events:none;z-index:-1;display:none;opacity:0;transition:opacity 0.5s ease";
     root.appendChild(el);
     const a = (actors[name] = { el, name, showing: false, goneAt: 0, timer: 0 });
     a.impl = MAKERS[name]({ el, isMobile: () => isMobile, fullH: !!FULL_HEIGHT[name], name });
@@ -58,7 +58,7 @@ export function createScene(root) {
     let live = false;
     for (const k in actors) {
       const a = actors[k];
-      if (!a.showing && a.goneAt && now - a.goneAt >= FADE_MS) { a.goneAt = 0; a.impl.stop(); }
+      if (!a.showing && a.goneAt && now - a.goneAt >= FADE_MS) { a.goneAt = 0; a.impl.stop(); a.el.style.display = "none"; }
       if (a.showing || a.goneAt) live = true;
     }
     if (!live) return;
@@ -115,6 +115,7 @@ export function createScene(root) {
       pageArrived(name).then(() => setTimeout(() => {
         if (!a.showing || a.turn !== turn) return;
         a.goneAt = 0;
+        a.el.style.display = "";
         a.impl.start();
         a.timer = setTimeout(() => { a.el.style.opacity = "0.85"; }, 200);
         wake();

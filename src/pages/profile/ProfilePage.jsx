@@ -191,7 +191,7 @@ export function ProfilePage({ user, onDeleted, onLogout, onAvatarUpdate, onAlias
       {/* Accent line */}
       <div style={{position:"fixed",top:0,left:0,right:0,height:1,zIndex:10,
         background:"linear-gradient(90deg,#88ff00,#aaffee,#88ff00)",
-        backgroundSize:"300% 100%",opacity:0.4,animation:"sheen 2.5s ease-in-out infinite",pointerEvents:"none"}} />
+        backgroundSize:"300% 100%",opacity:0.4,animation:"sheen 2.5s var(--soft-steps) infinite",pointerEvents:"none"}} />
 
       <div className="page-title">MY PROFILE</div>
 
@@ -199,7 +199,7 @@ export function ProfilePage({ user, onDeleted, onLogout, onAvatarUpdate, onAlias
       <div style={cardStyle}>
         <div style={{position:"absolute",top:0,left:0,right:0,height:1,
           background:"linear-gradient(90deg,#88ff00,#aaff44)",backgroundSize:"300% 100%",
-          opacity:0.5,animation:"sheen 2.5s ease-in-out infinite"}} />
+          opacity:0.5,animation:"sheen 2.5s var(--soft-steps) infinite"}} />
         {sectionTitle("Account")}
         <div style={{display:"flex",alignItems:"center",gap:16,marginBottom:20}}>
           {user.avatarUrl
@@ -265,7 +265,7 @@ export function ProfilePage({ user, onDeleted, onLogout, onAvatarUpdate, onAlias
       <div style={cardStyle}>
         <div style={{position:"absolute",top:0,left:0,right:0,height:1,
           background:"linear-gradient(90deg,#00ffcc,#88ff00)",backgroundSize:"300% 100%",
-          opacity:0.4,animation:"sheen 3s ease-in-out infinite"}} />
+          opacity:0.4,animation:"sheen 3s var(--soft-steps) infinite"}} />
         {sectionTitle("Chapter")}
         {chapterMsg && (
           <div style={{background:"rgba(136,255,0,0.07)",border:"1px solid rgba(136,255,0,0.2)",
@@ -403,7 +403,7 @@ export function ProfilePage({ user, onDeleted, onLogout, onAvatarUpdate, onAlias
         <div style={cardStyle}>
           <div style={{position:"absolute",top:0,left:0,right:0,height:1,
             background:"linear-gradient(90deg,#ffaa00,#ff6600)",backgroundSize:"300% 100%",
-            opacity:0.5,animation:"sheen 2s ease-in-out infinite"}} />
+            opacity:0.5,animation:"sheen 2s var(--soft-steps) infinite"}} />
           {sectionTitle("Arch-Admin: Chapter Management")}
 
           {/* Create chapter */}

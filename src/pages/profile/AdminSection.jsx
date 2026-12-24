@@ -126,7 +126,7 @@ export function AdminSection({ currentUser, cardStyle, sectionTitle }) {
     <div style={{...cardStyle, borderColor:"rgba(255,204,0,0.2)"}}>
       <div style={{position:"absolute",top:0,left:0,right:0,height:1,
         background:"linear-gradient(90deg,#ffcc00,#88ff00,#ffcc00)",backgroundSize:"300% 100%",
-        opacity:0.7,animation:"sheen 2.5s ease-in-out infinite"}} />
+        opacity:0.7,animation:"sheen 2.5s var(--soft-steps) infinite"}} />
       {sectionTitle(isArchAdmin ? "Arch-Admin Panel" : "Admin Panel")}
       {error && <div style={{color:"#ff4455",fontSize:12,marginBottom:12,fontWeight:600}}>{error}</div>}
       <div style={{color:"var(--muted)",fontSize:11,marginBottom:14,fontFamily:"'Orbitron',sans-serif",letterSpacing:1}}>

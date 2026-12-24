@@ -22,6 +22,9 @@
     --glow-sm:   0 0 8px #88ff0099, 0 0 24px #88ff0033;
     --glow-lime: 0 0 10px #88ff0099, 0 0 28px #88ff0033;
     --glow-cyan: 0 0 10px #aaff4499, 0 0 28px #aaff4433;
+    /* ease-in-out, but in 24 small steps: for soft glows and shines that have to be
+       repainted, so that they don't make the browser repaint 60 times a second */
+    --soft-steps: ease-in-out;
     --chrome-grad: linear-gradient(155deg, #ffffff 0%, #eeffcc 30%, #aaff44 60%, #66dd00 85%, #338800 100%);
     --energy-grad: linear-gradient(135deg, #88ff00 0%, #aaff44 40%, #ccff88 80%, #88ff00 100%);
     --depth-grad:  linear-gradient(135deg, #88ff00 0%, #66cc00 50%, #aaff44 100%);
@@ -36,6 +39,9 @@
     0%   { background-position: 0 0; }
     100% { background-position: 0 8px; }
   }
+  @supports (animation-timing-function: linear(0, 1)) {
+    :root { --soft-steps: linear(0.0008 0.00% 4.17%, 0.0076 4.17% 8.33%, 0.0214 8.33% 12.50%, 0.0427 12.50% 16.67%, 0.0715 16.67% 20.83%, 0.1080 20.83% 25.00%, 0.1522 25.00% 29.17%, 0.2035 29.17% 33.33%, 0.2616 33.33% 37.50%, 0.3253 37.50% 41.67%, 0.3933 41.67% 45.83%, 0.4641 45.83% 50.00%, 0.5359 50.00% 54.17%, 0.6067 54.17% 58.33%, 0.6747 58.33% 62.50%, 0.7384 62.50% 66.67%, 0.7965 66.67% 70.83%, 0.8478 70.83% 75.00%, 0.8920 75.00% 79.17%, 0.9285 79.17% 83.33%, 0.9573 83.33% 87.50%, 0.9786 87.50% 91.67%, 0.9924 91.67% 95.83%, 0.9992 95.83% 100.00%); }
+  }
   @keyframes logoBeam {
     0%   { letter-spacing: 32px; opacity: 0; filter: blur(12px) brightness(3); }
     55%  { letter-spacing: 9px;  opacity: 0.9; filter: blur(2px) brightness(1.5); }
@@ -44,6 +50,12 @@
   @keyframes trace {
     0%   { background-position: 200% 0; }
     100% { background-position: -200% 0; }
+  }
+  /* The same light on cards and tiles, slid by the graphics chip instead of repainted:
+     a strip 11 cards long carrying the old pattern, moved 4 cards each way. */
+  @keyframes traceSlide {
+    from { transform: translateX(-36.3636%); }
+    to   { transform: translateX(36.3636%); }
   }
   @keyframes energyBeat {
     0%,100% { box-shadow: 0 0 20px rgba(136,255,0,0.2), inset 0 0 40px rgba(0,255,180,0.03); }
@@ -640,6 +652,11 @@
     -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text;
     animation: sheen 3s ease-in-out infinite;
   }
+  /* The title's glow is worked out again whenever the shine moves, so the shine moves
+     16 times a second instead of 60. It is a very soft gradient: the steps don't show. */
+  @supports (animation-timing-function: linear(0, 1)) {
+    .accentText { animation-timing-function: var(--soft-steps); }
+  }
 
   /* ── CARDS ── */
   .card {
@@ -668,8 +685,10 @@
       rgba(136,255,0,0.0) 62%,
       transparent 70%, transparent 100%
     );
-    background-size: 300% 100%;
-    animation: trace 3.5s linear infinite;
+    background-size: 27.2727% 100%;
+    left: -600%; right: auto; width: 1100%;
+    animation: traceSlide 3.5s linear infinite;
+    will-change: transform;
   }
   /* Corner bracket — top-left in lime */
   .card::after {
@@ -1029,8 +1048,10 @@
       rgba(136,255,0,0.85)  53%,
       transparent 65%, transparent 100%
     );
-    background-size: 300% 100%;
-    animation: trace 4.5s linear infinite;
+    background-size: 27.2727% 100%;
+    left: -600%; right: auto; width: 1100%;
+    animation: traceSlide 4.5s linear infinite;
+    will-change: transform;
   }
   /* Corner bracket — bottom-right in cyan */
   .stat-tile::after {
@@ -1068,7 +1089,7 @@
   .modal::before {
     content: ''; position: absolute; top: 0; left: 0; right: 0; height: 1px;
     background: var(--energy-grad); background-size: 300% 300%;
-    animation: sheen 2.5s ease-in-out infinite;
+    animation: sheen 2.5s var(--soft-steps) infinite;
   }
   .modal::after {
     content: ''; position: absolute; inset: 0; pointer-events: none;

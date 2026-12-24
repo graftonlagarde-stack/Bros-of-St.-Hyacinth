@@ -50,7 +50,8 @@ const bubbleFrag = `
 function caustics(scene, phaseOffset, speed) {
   const SIZE = 256, cv = document.createElement("canvas");
   cv.width = cv.height = SIZE;
-  const ctx = cv.getContext("2d"), tex = new CanvasTexture(cv);
+  // (drawn by the processor: it is tiny, and fetching it back from the graphics chip is slow)
+  const ctx = cv.getContext("2d", { willReadFrequently: true }), tex = new CanvasTexture(cv);
   tex.wrapS = tex.wrapT = RepeatWrapping;
   tex.repeat.set(2.2, 2.2);
   const mat = new MeshBasicMaterial({ map: tex, transparent: true, opacity: 0.13, blending: AdditiveBlending, depthWrite: false, side: DoubleSide });
@@ -197,7 +198,7 @@ function liveStatue(scene, renderer, el) {
 
 export function makeRule(host) {
   let renderer = null, scene = null, statue = null, bubbles = null, a = null, b = null, camera = null, ready = false, began = 0;
-  let halo = null, video = null;
+  let halo = null, video = null, screen = null, shown = -1;
 
   const build = () => {
     renderer = makeRenderer(false);
@@ -217,8 +218,11 @@ export function makeRule(host) {
     halo.style.cssText = "position:absolute;z-index:1;pointer-events:none";
     video = document.createElement("video");
     Object.assign(video, { muted: true, loop: true, playsInline: true, preload: "auto", src: PR + "Mary_Statue_trim.webm" });
-    video.style.cssText = "position:absolute;z-index:2";
-    host.el.append(halo, video);
+    // The video itself stays off the page and is painted onto a canvas: with this one and
+    // the orb's both on the page, Chrome drops the whole screen to 30 frames a second.
+    screen = document.createElement("canvas"); screen.width = 256; screen.height = 576;
+    screen.style.cssText = "position:absolute;z-index:2";
+    host.el.append(halo, screen);
   }
 
   const me = {
@@ -228,7 +232,7 @@ export function makeRule(host) {
         const r = square(110, 146, 2.75, size, mobile), k = r.width / 1080;
         place(halo, r);
         // The video holds just the statue's part of the original 1080 frame
-        place(video, { left: r.left + 416 * k, top: r.top + 262 * k, width: 256 * k, height: 576 * k });
+        place(screen, { left: r.left + 416 * k, top: r.top + 262 * k, width: 256 * k, height: 576 * k });
       }
       camera = siteCamera(size, mobile);
       statue?.turn(mobile);
@@ -243,6 +247,12 @@ export function makeRule(host) {
     },
     stop() { video?.pause(); },
     draw(now) {
+      if (video && video.readyState >= 2 && video.currentTime !== shown) {
+        shown = video.currentTime;
+        const c = screen.getContext("2d");
+        c.clearRect(0, 0, 256, 576);
+        c.drawImage(video, 0, 0, 256, 576);
+      }
       if (!ready) return;
       began ||= now;
       const t = (now - began) / 1000;

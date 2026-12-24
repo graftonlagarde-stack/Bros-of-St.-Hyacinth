@@ -11,7 +11,7 @@ export const AuthCard = ({ children }) => (
   }}>
     <div style={{position:"absolute",top:0,left:0,right:0,height:1,
       background:"linear-gradient(90deg,#88ff00,#aaff44,#88ff00,#88ff00)",
-      backgroundSize:"300% 100%",opacity:0.8,animation:"sheen 2.5s ease-in-out infinite"}} />
+      backgroundSize:"300% 100%",opacity:0.8,animation:"sheen 2.5s var(--soft-steps) infinite"}} />
     <div style={{position:"absolute",top:0,left:0,width:16,height:16,borderTop:"1px solid rgba(136,255,0,0.6)",borderLeft:"1px solid rgba(136,255,0,0.6)"}} />
     <div style={{position:"absolute",bottom:0,right:0,width:16,height:16,borderBottom:"1px solid rgba(170,255,30,0.5)",borderRight:"1px solid rgba(170,255,30,0.5)"}} />
     {children}
