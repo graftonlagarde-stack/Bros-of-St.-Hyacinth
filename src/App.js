@@ -1953,6 +1953,35 @@ function BoardPage({ username, currentUser, mobileScreen, onHasChapter }) {
   // Desktop uses global list (or chapter list if on chapter tab); mobile carousel uses both
   const messageList = chatTab === "chapter" && chapterMembership ? chapterMessageList : globalMessageList;
 
+  // ── Chat box: attach, text and send in one capsule (desktop + mobile) ────
+  const composer = (
+    <div className="composer">
+      <input ref={fileRef} type="file" accept="image/*,video/*,audio/*" style={{ display:"none" }} onChange={handleFile} />
+      <button className={`composer-attach${uploading ? " busy" : ""}`}
+        onClick={() => { if (mediaFiles.length >= 3) { showAttachWarning(); } else fileRef.current?.click(); }}
+        title="Attach photo, video, or audio" aria-label="Attach photo, video, or audio">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48" />
+        </svg>
+      </button>
+      <textarea
+        ref={textareaRef}
+        placeholder="Send a message..."
+        value={text}
+        onChange={e => setText(e.target.value)}
+        onFocus={() => { chatInputFocusedRef.current = true; }}
+        onBlur={() => { chatInputFocusedRef.current = false; }}
+        onKeyDown={e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); sendMessage(); } }}
+        rows={1}
+        style={{ fontSize: isMobile ? 16 : 15, maxHeight: isMobile ? 140 : 120, overflowY:"auto" }}
+      />
+      <button onClick={sendMessage} className="btn btn-primary composer-send"
+        disabled={(!text.trim() && mediaFiles.length === 0) || uploading}>
+        {uploading ? (isMobile ? "…" : "UPLOADING…") : "SEND"}
+      </button>
+    </div>
+  );
+
   // ── Input bar (shared desktop + mobile) ─────────────────────────────────
   const inputBar = (
     <>
@@ -1995,29 +2024,7 @@ function BoardPage({ username, currentUser, mobileScreen, onHasChapter }) {
         </div>
       )}
 
-      <div style={{ display:"flex", gap:8, alignItems:"flex-end" }}>
-        <input ref={fileRef} type="file" accept="image/*,video/*,audio/*" style={{ display:"none" }} onChange={handleFile} />
-        <button onClick={() => { if (mediaFiles.length >= 3) { showAttachWarning(); } else fileRef.current?.click(); }}
-          style={{ background:"var(--surface2)", border:"1px solid var(--border)", borderRadius:2, padding:"0 10px", height:40,
-            cursor:"pointer", color: uploading ? "var(--accent)" : "var(--muted)", fontSize:16, flexShrink:0, transition:"all 0.15s" }}
-          title="Attach photo, video, or audio">📎</button>
-        <textarea
-          ref={textareaRef}
-          placeholder="Send a message..."
-          value={text}
-          onChange={e => setText(e.target.value)}
-          onFocus={() => { chatInputFocusedRef.current = true; }}
-          onBlur={() => { chatInputFocusedRef.current = false; }}
-          onKeyDown={e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); sendMessage(); } }}
-          rows={1}
-          style={{ flex:1, resize:"none", borderRadius:2, padding:"10px 14px", fontSize:16, minHeight:40, maxHeight:140, overflowY:"auto", lineHeight:1.5, opacity:1 }}
-        />
-        <button onClick={sendMessage} className="btn btn-primary"
-          style={{ flexShrink:0, padding:"0 16px", height:40, borderRadius:2, opacity: uploading ? 0.5 : 1 }}
-          disabled={(!text.trim() && mediaFiles.length === 0) || uploading}>
-          {uploading ? "…" : "SEND"}
-        </button>
-      </div>
+      {composer}
     </>
   );
 
@@ -2153,26 +2160,7 @@ function BoardPage({ username, currentUser, mobileScreen, onHasChapter }) {
 
         {/* Desktop input bar */}
         <div style={{ position:"fixed", bottom:0, left:360, right:0, padding:"12px 28px", borderTop:"1px solid var(--border)", background:"rgba(0,8,4,0.45)", display:"flex", gap:10, alignItems:"stretch", zIndex:10 }}>
-          <input ref={fileRef} type="file" accept="image/*,video/*,audio/*" style={{ display:"none" }} onChange={handleFile} />
-          <button onClick={() => { if (mediaFiles.length >= 3) { showAttachWarning(); } else fileRef.current?.click(); }}
-            style={{ background:"var(--surface2)", border:"1px solid var(--border)", borderRadius:2, padding:"0 12px", cursor:"pointer", color: uploading ? "var(--accent)" : "var(--muted)", fontSize:16, flexShrink:0, transition:"all 0.15s" }}
-            title="Attach photo, video, or audio">📎</button>
-          <textarea
-            ref={textareaRef}
-            placeholder="Send a message..."
-            value={text}
-            onChange={e => setText(e.target.value)}
-            onFocus={() => { chatInputFocusedRef.current = true; }}
-            onBlur={() => { chatInputFocusedRef.current = false; }}
-            onKeyDown={e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); sendMessage(); } }}
-            rows={1}
-            style={{ flex:1, resize:"none", borderRadius:2, padding:"10px 14px", fontSize:14, minHeight:42, maxHeight:120, overflowY:"auto", lineHeight:1.5, opacity:1 }}
-          />
-          <button onClick={sendMessage} className="btn btn-primary"
-            style={{ flexShrink:0, padding:"0 20px", borderRadius:2, opacity: uploading ? 0.5 : 1 }}
-            disabled={(!text.trim() && mediaFiles.length === 0) || uploading}>
-            {uploading ? "UPLOADING…" : "SEND"}
-          </button>
+          {composer}
         </div>
       </div>
     </>
@@ -3011,6 +2999,65 @@ const css = `
     background: rgba(0,16,9,0.96);
   }
   textarea { resize: vertical; min-height: 80px; }
+
+  /* ── CHAT BOX ── chrome-rimmed capsule holding the attach sphere, the text and the gel SEND button.
+     Heights: 48px text line inside a 2px rim; 40px buttons with 4px around them, so all stay level. */
+  .composer {
+    flex: 1; min-width: 0; display: flex; align-items: flex-end;
+    border: 2px solid transparent; border-radius: 26px;
+    background:
+      radial-gradient(ellipse 70% 60% at 50% 115%, rgba(136,255,0,0.16) 0%, transparent 70%) padding-box,
+      linear-gradient(180deg, #000300 0%, #041003 55%, #0a1d05 100%) padding-box,
+      linear-gradient(180deg, #f4ffe8 0%, #9fc47c 14%, #3f5f2a 42%, #16260c 60%, #58803a 84%, #c9f0a0 100%) border-box;
+    box-shadow: inset 0 4px 10px rgba(0,0,0,0.85), inset 0 -1px 0 rgba(200,255,140,0.18), 0 6px 16px rgba(0,0,0,0.55);
+    transition: box-shadow 0.25s;
+  }
+  .composer:focus-within {
+    box-shadow: inset 0 4px 10px rgba(0,0,0,0.85), inset 0 -1px 0 rgba(200,255,140,0.3), 0 0 10px rgba(136,255,0,0.5), 0 0 26px rgba(136,255,0,0.22);
+  }
+  .composer textarea, .composer textarea:focus {
+    flex: 1; min-width: 0; display: block; resize: none;
+    min-height: 48px; padding: 12px 8px 12px 6px; line-height: 24px;
+    background: none; border: none; border-radius: 0; box-shadow: none;
+  }
+  .composer textarea::placeholder { color: #6f9a48; opacity: 1; }
+  .composer-attach {
+    position: relative; flex-shrink: 0; width: 40px; height: 40px; margin: 4px; padding: 0;
+    display: flex; align-items: center; justify-content: center; cursor: pointer;
+    border: 1px solid rgba(190,255,120,0.4); border-radius: 50%; color: #baff66;
+    background:
+      radial-gradient(ellipse 75% 45% at 50% 102%, rgba(136,255,0,0.55) 0%, transparent 75%),
+      radial-gradient(circle at 50% 35%, #1f4a12 0%, #0c2607 55%, #041002 100%);
+    box-shadow: inset 0 -2px 5px rgba(0,0,0,0.5), 0 2px 5px rgba(0,0,0,0.6);
+    transition: color 0.15s, border-color 0.15s;
+  }
+  .composer-attach svg { position: relative; }
+  .composer-attach:hover, .composer-attach.busy { color: #eaffc8; border-color: rgba(210,255,150,0.8); }
+  /* Shine across the top of both buttons */
+  .composer-attach::before, .composer-send::before {
+    content: ''; position: absolute; pointer-events: none;
+    background: linear-gradient(180deg, rgba(255,255,255,0.8) 0%, rgba(255,255,255,0.12) 100%);
+  }
+  .composer-attach::before { top: 2px; left: 7px; right: 7px; height: 13px; border-radius: 50%; opacity: 0.6; }
+  .composer-send::before { top: 2px; left: 9px; right: 9px; height: 15px; border-radius: 12px 12px 9px 9px / 12px 12px 5px 5px; }
+  .composer .btn.composer-send {
+    flex-shrink: 0; height: 40px; margin: 4px; padding: 0 18px; justify-content: center;
+    border: 1px solid #d6ff9a; border-radius: 20px;
+    color: #0d2600; text-shadow: 0 1px 0 rgba(240,255,210,0.6);
+    background:
+      radial-gradient(ellipse 80% 55% at 50% 108%, rgba(230,255,150,0.95) 0%, transparent 75%),
+      linear-gradient(180deg, #b4f45c 0%, #7fdd10 48%, #58b400 52%, #7ee012 100%);
+    box-shadow: inset 0 -2px 4px rgba(20,70,0,0.35), 0 2px 5px rgba(0,0,0,0.6), 0 0 14px rgba(136,255,0,0.45);
+  }
+  /* Nothing to send yet (or still uploading): unlit glass */
+  .composer .btn.composer-send:disabled {
+    color: #86ad5c; text-shadow: none; border-color: rgba(170,230,110,0.28);
+    background:
+      radial-gradient(ellipse 80% 50% at 50% 110%, rgba(136,255,0,0.22) 0%, transparent 75%),
+      linear-gradient(180deg, #17300d 0%, #0b1d06 50%, #061103 51%, #0b1d06 100%);
+    box-shadow: 0 2px 5px rgba(0,0,0,0.6); transform: none; cursor: default;
+  }
+  .composer-send:disabled::before { opacity: 0.28; }
   .form-label {
     font-size: 11px; color: var(--muted); margin-bottom: 6px;
     font-weight: 700; letter-spacing: 1.5px; text-transform: uppercase;
