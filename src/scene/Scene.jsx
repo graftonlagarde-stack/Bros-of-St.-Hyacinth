@@ -1,4 +1,5 @@
 import { memo, useEffect, useRef } from "react";
+import { pageArrived } from "../pages";
 
 // React's only part in the scene: it says which figure belongs to the current page.
 export const Scene = memo(function Scene({ figure, isMobile }) {
@@ -9,13 +10,14 @@ export const Scene = memo(function Scene({ figure, isMobile }) {
 
   useEffect(() => {
     let gone = false;
-    import("./engine").then(({ createScene }) => {
+    // The first page comes first; only then the 3D code
+    pageArrived(figure).then(() => import("./engine")).then(({ createScene }) => {
       if (gone) return;
       sceneRef.current = createScene(rootRef.current);
       sceneRef.current.show(...wantRef.current);
     }).catch((e) => console.warn("Scene load:", e));
     return () => { gone = true; sceneRef.current?.destroy(); sceneRef.current = null; };
-  }, []);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => { sceneRef.current?.show(figure, isMobile); }, [figure, isMobile]);
 

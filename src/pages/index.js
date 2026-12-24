@@ -57,4 +57,4 @@ export const warmAll = () => Object.keys(loaders).filter((n) => n !== "AuthScree
 
 // Which page each background figure belongs to; the figure waits until its page has arrived
 const PAGE_OF = { workout: "WorkoutPage", topcharts: "TopChartsPage", boards: "BoardPage", meet: "MeetPage", audio: "AudioPage", rule: "RulePage" };
-export const pageArrived = (figure) => warm(PAGE_OF[figure]);
+export const pageArrived = (figure) => (PAGE_OF[figure] ? warm(PAGE_OF[figure]) : Promise.resolve());
