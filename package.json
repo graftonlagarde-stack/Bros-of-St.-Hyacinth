@@ -10,6 +10,7 @@
   },
   "dependencies": {
     "@daily-co/daily-js": "0.90.0",
+    "@vitejs/plugin-react": "6.4.0",
     "bcryptjs": "2.4.3",
     "cloudinary": "2.9.0",
     "compression": "1.8.2",
@@ -25,11 +26,13 @@
     "recharts": "2.15.4",
     "streamifier": "0.1.1",
     "three": "0.167.1",
+    "vite": "8.4.6",
     "web-push": "3.6.7"
   },
   "devDependencies": {
-    "nodemon": "3.1.14",
-    "vite": "8.4.6",
-    "@vitejs/plugin-react": "6.4.0"
+    "nodemon": "3.1.14"
+  },
+  "engines": {
+    "node": ">=22.12"
   }
 }

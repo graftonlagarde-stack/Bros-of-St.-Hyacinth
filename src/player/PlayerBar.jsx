@@ -1,0 +1,344 @@
+import { useEffect, useRef, useState } from "react";
+import { store } from "../lib/api";
+import { fmtTime } from "../lib/format";
+
+export function PlayerBar({ track, isPlaying, setIsPlaying, tracks, setTrack, navExpanded }) {
+  const audioRef     = useRef(null);
+  const scrubbing    = useRef(false);
+  const [elapsed, setElapsed]   = useState(0);
+  const [duration, setDuration] = useState(0);
+  const [volume, setVolume]     = useState(1);
+  const [speed, setSpeed]       = useState(1);
+  const isPlayingRef = useRef(isPlaying);
+  isPlayingRef.current = isPlaying;
+
+  // Load track + wire events
+  useEffect(() => {
+    const audio = audioRef.current;
+    if (!audio) return;
+    setElapsed(0);
+    setDuration(0);
+    if (!track?.src) { audio.src = ""; return; }
+
+    // Restore saved position after metadata loads
+    const onMeta = async () => {
+      setDuration(isFinite(audio.duration) ? audio.duration : 0);
+      try {
+        const saved = await store.get(`progress:${track.id}`);
+        if (saved && parseFloat(saved) > 0 && parseFloat(saved) < audio.duration - 5) {
+          audio.currentTime = parseFloat(saved);
+        }
+      } catch {}
+    };
+
+    const onCanPlay = () => { if (isPlayingRef.current) audio.play().catch(() => setIsPlaying(false)); };
+
+    // Save position every 5 seconds while playing
+    const onTime = () => {
+      if (!scrubbing.current) {
+        setElapsed(audio.currentTime);
+        if (Math.round(audio.currentTime) % 5 === 0 && audio.currentTime > 0) {
+          store.set(`progress:${track.id}`, String(audio.currentTime));
+        }
+      }
+    };
+
+    const onEnded = () => {
+      // Clear saved position when track finishes
+      store.set(`progress:${track.id}`, "0");
+      if (!tracks.length) return;
+      const idx  = tracks.findIndex(t => t.id === track.id);
+      const next = tracks[(idx + 1) % tracks.length];
+      setTrack(next); setIsPlaying(true);
+    };
+
+    audio.src = track.src;
+    audio.load();
+    audio.addEventListener("canplay",        onCanPlay);
+    audio.addEventListener("timeupdate",     onTime);
+    audio.addEventListener("loadedmetadata", onMeta);
+    audio.addEventListener("ended",          onEnded);
+    return () => {
+      // Save position when unmounting / switching tracks
+      if (audio.currentTime > 0) {
+        store.set(`progress:${track.id}`, String(audio.currentTime));
+      }
+      audio.removeEventListener("canplay",        onCanPlay);
+      audio.removeEventListener("timeupdate",     onTime);
+      audio.removeEventListener("loadedmetadata", onMeta);
+      audio.removeEventListener("ended",          onEnded);
+    };
+  }, [track]);
+
+  // Play/pause
+  useEffect(() => {
+    const audio = audioRef.current;
+    if (!audio || !track?.src) return;
+    if (isPlaying) audio.play().catch(() => setIsPlaying(false));
+    else           audio.pause();
+  }, [isPlaying]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Volume
+  useEffect(() => { if (audioRef.current) audioRef.current.volume = volume; }, [volume]);
+
+  // Playback speed
+  useEffect(() => { if (audioRef.current) audioRef.current.playbackRate = speed; }, [speed]);
+
+  // ── Lock screen / Control Centre (Media Session API) ──────────────────────
+  const hasMediaSession = typeof navigator !== "undefined" && "mediaSession" in navigator;
+
+  // Report current position so the lock-screen progress bar is accurate
+  const updatePositionState = () => {
+    const audio = audioRef.current;
+    if (!hasMediaSession || !audio || !navigator.mediaSession.setPositionState) return;
+    const dur = audio.duration;
+    if (!isFinite(dur) || dur <= 0) return;
+    try {
+      navigator.mediaSession.setPositionState({
+        duration:     dur,
+        playbackRate: audio.playbackRate || 1,
+        position:     Math.min(Math.max(0, audio.currentTime), dur),
+      });
+    } catch {}
+  };
+
+  // Track details: title, artist, album, artwork
+  useEffect(() => {
+    if (!hasMediaSession) return;
+    if (!track?.src) { navigator.mediaSession.metadata = null; return; }
+    try {
+      const logo = new URL("/logo512.png", window.location.origin).href;
+      navigator.mediaSession.metadata = new window.MediaMetadata({
+        title:   track.title || "",
+        artist:  track.artist || "Holy Bible",
+        album:   "Bros of St. Hyacinth",
+        artwork: [{ src: logo, sizes: "512x512", type: "image/png" }],
+      });
+    } catch {}
+  }, [track]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Playing / paused state + position
+  useEffect(() => {
+    if (!hasMediaSession) return;
+    navigator.mediaSession.playbackState = track?.src ? (isPlaying ? "playing" : "paused") : "none";
+    updatePositionState();
+  }, [isPlaying, track, duration, speed]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Keep the lock-screen progress bar correct after in-app seeks / speed changes
+  useEffect(() => {
+    const audio = audioRef.current;
+    if (!hasMediaSession || !audio) return;
+    audio.addEventListener("seeked",     updatePositionState);
+    audio.addEventListener("ratechange", updatePositionState);
+    return () => {
+      audio.removeEventListener("seeked",     updatePositionState);
+      audio.removeEventListener("ratechange", updatePositionState);
+    };
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Lock-screen buttons. These drive the app's own player state so the
+  // in-app controls stay in sync. Lock-screen skips are 10s (iOS always
+  // shows a "10" icon); the in-app ±15s buttons are unaffected.
+  useEffect(() => {
+    if (!hasMediaSession) return;
+    const ms = navigator.mediaSession;
+    const LOCK_SKIP = 10;
+    const seekBy = (secs) => {
+      const audio = audioRef.current;
+      if (!audio || !isFinite(audio.duration)) return;
+      audio.currentTime = Math.max(0, Math.min(audio.duration, audio.currentTime + secs));
+      setElapsed(audio.currentTime);
+      updatePositionState();
+    };
+    const handlers = {
+      play: () => {
+        const audio = audioRef.current;
+        if (audio && track?.src) audio.play().catch(() => {});
+        setIsPlaying(true);
+      },
+      pause: () => {
+        const audio = audioRef.current;
+        if (audio) {
+          audio.pause();
+          if (track?.id && audio.currentTime > 0) store.set(`progress:${track.id}`, String(audio.currentTime));
+        }
+        setIsPlaying(false);
+      },
+      seekbackward: () => seekBy(-LOCK_SKIP),
+      seekforward:  () => seekBy(LOCK_SKIP),
+      seekto: (details) => {
+        const audio = audioRef.current;
+        if (!audio || details?.seekTime == null) return;
+        if (details.fastSeek && typeof audio.fastSeek === "function") audio.fastSeek(details.seekTime);
+        else audio.currentTime = details.seekTime;
+        setElapsed(audio.currentTime);
+        updatePositionState();
+      },
+      previoustrack: null,
+      nexttrack:     null,
+    };
+    for (const [action, fn] of Object.entries(handlers)) {
+      try { ms.setActionHandler(action, fn); } catch {}
+    }
+    return () => {
+      for (const action of Object.keys(handlers)) {
+        try { ms.setActionHandler(action, null); } catch {}
+      }
+    };
+  }, [track]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Skip to track prev/next
+  const skipTrack = (dir) => {
+    if (!tracks.length) return;
+    const idx = tracks.findIndex(t => t.id === track?.id);
+    setTrack(tracks[(idx + dir + tracks.length) % tracks.length]);
+    setIsPlaying(true);
+  };
+
+  // Skip ±15 seconds within current track
+  const nudge = (secs) => {
+    const audio = audioRef.current;
+    if (!audio || !duration) return;
+    audio.currentTime = Math.max(0, Math.min(duration, audio.currentTime + secs));
+    setElapsed(audio.currentTime);
+  };
+
+  // Progress bar: click to seek + drag to scrub (mouse + touch)
+  const barRef = useRef(null);
+  const durationRef = useRef(duration);
+  useEffect(() => { durationRef.current = duration; }, [duration]);
+  const seekTo = (clientX) => {
+    const audio = audioRef.current;
+    const dur = durationRef.current;
+    if (!audio || !dur || !barRef.current) return;
+    const rect = barRef.current.getBoundingClientRect();
+    const pct  = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
+    const t    = pct * dur;
+    audio.currentTime = t;
+    setElapsed(t);
+  };
+  const onBarMouseDown = (e) => {
+    scrubbing.current = true;
+    seekTo(e.clientX);
+    const onMove = (ev) => seekTo(ev.clientX);
+    const onUp   = ()   => { scrubbing.current = false; window.removeEventListener("mousemove", onMove); window.removeEventListener("mouseup", onUp); };
+    window.addEventListener("mousemove", onMove);
+    window.addEventListener("mouseup",   onUp);
+  };
+  // Native touch listeners on the bar — passive:false on touchstart claims the
+  // gesture immediately so iOS cannot reassign it to page scroll
+  useEffect(() => {
+    const el = barRef.current;
+    if (!el) return;
+    const onTouchStart = (e) => {
+      e.preventDefault();
+      scrubbing.current = true;
+      seekTo(e.touches[0].clientX);
+    };
+    const onTouchMove = (e) => {
+      if (!scrubbing.current) return;
+      e.preventDefault();
+      seekTo(e.touches[0].clientX);
+    };
+    const onTouchEnd = () => { scrubbing.current = false; };
+    el.addEventListener("touchstart", onTouchStart, { passive: false });
+    el.addEventListener("touchmove",  onTouchMove,  { passive: false });
+    el.addEventListener("touchend",   onTouchEnd,   { passive: true });
+    return () => {
+      el.removeEventListener("touchstart", onTouchStart);
+      el.removeEventListener("touchmove",  onTouchMove);
+      el.removeEventListener("touchend",   onTouchEnd);
+    };
+  // seekTo reads via durationRef so it's stable; re-run only if barRef changes
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const progress = duration > 0 ? (elapsed / duration) * 100 : 0;
+  const noSrc    = !track?.src;
+  const SPEEDS   = [1, 1.25, 1.5, 1.75, 2];
+
+  return (
+    <div className={`player-bar${navExpanded ? "" : " retracted"}`}>
+      <audio ref={audioRef} preload="auto" />
+
+      {/* Track info */}
+      <div className="track-info" style={{width:"100%"}}>
+        <div className="track-title">{track?.title ?? "—"}</div>
+        <div className="track-artist" style={{color: noSrc ? "var(--danger)" : undefined}}>
+          {noSrc ? "No file linked" : track?.artist}
+        </div>
+      </div>
+
+      {/* Progress + controls + speed — all aligned to timestamp bounds */}
+      <div style={{display:"flex", flexDirection:"column", gap:6, position:"relative", zIndex:1, width:"100%"}}>
+
+        {/* Progress row */}
+        <div className="progress-wrap">
+          <span style={{width:36, flexShrink:0, textAlign:"right"}}>{fmtTime(elapsed)}</span>
+          <div ref={barRef} className="progress-bar"
+            onMouseDown={onBarMouseDown}
+            style={{cursor: noSrc ? "default" : "pointer", userSelect:"none"}}>
+            <div className="progress-fill" style={{width:`${progress}%`, transition: scrubbing.current ? "none" : "width 0.25s linear"}} />
+            {!noSrc && (
+              <div style={{
+                position:"absolute", top:"50%", left:`${progress}%`,
+                transform:"translate(-50%,-50%)",
+                width:16, height:16, borderRadius:"50%",
+                background:"#00ff99", boxShadow:"0 0 8px #00ff99, 0 0 16px rgba(0,255,140,0.6)",
+                pointerEvents:"none",
+              }} />
+            )}
+          </div>
+          <span style={{width:36, flexShrink:0, textAlign:"left"}}>{fmtTime(duration)}</span>
+        </div>
+
+        {/* Controls — bounded by timestamp widths */}
+        <div style={{display:"flex", alignItems:"center", paddingLeft:44, paddingRight:44}}>
+          <div className="player-controls" style={{flex:1, justifyContent:"space-between"}}>
+            <button className="ctrl-btn" onClick={() => skipTrack(-1)} disabled={noSrc} title="Previous">{"⏮\uFE0E"}</button>
+            <button className="ctrl-btn" onClick={() => nudge(-15)} disabled={noSrc} title="−15s"
+              style={{fontSize:9, fontFamily:"'Orbitron',sans-serif", letterSpacing:0}}>−15</button>
+            <button className="play-btn" onClick={() => setIsPlaying(!isPlaying)} disabled={noSrc}>
+              {isPlaying
+                ? <svg width="18" height="18" viewBox="0 0 18 18" fill="none" xmlns="http://www.w3.org/2000/svg">
+                    <rect x="3" y="2" width="4" height="14" rx="1.5" fill="#00ff99"/>
+                    <rect x="11" y="2" width="4" height="14" rx="1.5" fill="#00ff99"/>
+                  </svg>
+                : <svg width="18" height="18" viewBox="0 0 18 18" fill="none" xmlns="http://www.w3.org/2000/svg">
+                    <polygon points="4,2 16,9 4,16" fill="#00ff99"/>
+                  </svg>
+              }
+            </button>
+            <button className="ctrl-btn" onClick={() => nudge(15)} disabled={noSrc} title="+15s"
+              style={{fontSize:9, fontFamily:"'Orbitron',sans-serif", letterSpacing:0}}>+15</button>
+            <button className="ctrl-btn" onClick={() => skipTrack(1)} disabled={noSrc} title="Next">{"⏭\uFE0E"}</button>
+          </div>
+        </div>
+
+        {/* Speed selector — bounded by timestamp widths */}
+        <div style={{display:"flex", alignItems:"center", paddingLeft:44, paddingRight:44, pointerEvents:"all"}}>
+          <div style={{flex:1, display:"flex", justifyContent:"space-between"}}>
+            {SPEEDS.map(s => (
+              <button key={s} onClick={() => setSpeed(s)} disabled={noSrc}
+                style={{
+                  background: "none",
+                  color:       speed === s ? "#88ff00" : "rgba(0,255,140,0.35)",
+                  border:      speed === s ? "1px solid rgba(136,255,0,0.6)" : "1px solid rgba(0,255,140,0.15)",
+                  borderRadius: 999, padding:"3px 8px",
+                  fontSize:9, fontFamily:"'Orbitron',sans-serif", fontWeight:700,
+                  cursor: noSrc ? "default" : "pointer", letterSpacing:0.5,
+                  transition:"all 0.12s",
+                  filter: speed === s
+                    ? "drop-shadow(0 0 6px rgba(136,255,0,0.8)) drop-shadow(0 0 14px rgba(136,255,0,0.4))"
+                    : "drop-shadow(0 0 3px rgba(0,255,140,0.3))",
+                }}>
+                {s}×
+              </button>
+            ))}
+          </div>
+        </div>
+
+      </div>
+    </div>
+  );
+}
