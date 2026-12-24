@@ -73,8 +73,8 @@ export function makeVideoLookFigure(host, name, extras = {}) {
     prepare: () => (loading ??= load()),
     start() {
       showing = true; began = performance.now();
-      loading ??= load();
-      attach();
+      // A drawing surface is taken only once there is something to draw on it
+      me.prepare().then(() => { if (showing && ready && !renderer) attach(); });
       extras.start?.();
     },
     stop() { showing = false; returnStage(me); renderer = null; extras.stop?.(); },

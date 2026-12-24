@@ -4,6 +4,7 @@
 import { needsCanvasForAlpha } from "../lib/browser";
 import { makeVideoLookFigure, makePrayingVideoLook } from "./figuresChrome";
 import { makeWireFigure, makeWirePraying, makeWireWorkout } from "./figuresSafari";
+import { pageArrived } from "../pages";
 import { makeRule } from "./rule";
 import { preloadModels } from "./three-kit";
 
@@ -110,21 +111,21 @@ export function createScene(root) {
       const a = actor(name);
       a.showing = true;
       // The page itself is drawn first; its figure, which fades in anyway, starts right after
-      clearTimeout(a.begin);
-      a.begin = setTimeout(() => {
-        if (!a.showing) return;
+      const turn = (a.turn = {});
+      pageArrived(name).then(() => setTimeout(() => {
+        if (!a.showing || a.turn !== turn) return;
         a.goneAt = 0;
         a.impl.start();
         a.timer = setTimeout(() => { a.el.style.opacity = "0.85"; }, 200);
         wake();
-      }, 50);
+      }, 50));
     },
     destroy() {
       over = true;
       clearTimeout(later);
       window.removeEventListener("resize", onResize);
       cancelAnimationFrame(raf);
-      for (const k in actors) { clearTimeout(actors[k].timer); clearTimeout(actors[k].begin); actors[k].impl.stop(); actors[k].impl.dispose?.(); actors[k].el.remove(); }
+      for (const k in actors) { clearTimeout(actors[k].timer); actors[k].showing = false; actors[k].impl.stop(); actors[k].impl.dispose?.(); actors[k].el.remove(); }
       current = null;
     },
   };

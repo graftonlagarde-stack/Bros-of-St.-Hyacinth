@@ -1,4 +1,4 @@
-import { Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useIsMobile } from "./lib/hooks";
 import { usePushNotifications } from "./lib/push";
 import { API_BASE, api, store } from "./lib/api";
@@ -139,7 +139,7 @@ export default function App() {
 
   if (!user) return (
     <>
-      <Suspense fallback={null}><AuthScreen onAuth={handleAuth} /></Suspense>
+      <AuthScreen onAuth={handleAuth} />
     </>
   );
 
@@ -254,9 +254,9 @@ export default function App() {
           </div>
         </div>
         <div ref={mainRef} className={`main${isMobile ? (navExpanded ? " nav-open" : " nav-closed") : ""}${isMobile && page === "boards" ? " chat-active" : ""}${inCall ? " in-call" : ""}`} style={{display:"flex", flexDirection:"column"}}>
-          {page === "workout" && <div><Suspense fallback={null}><WorkoutPage username={username} isNewUser={isNewUser} /></Suspense></div>}
-          {page === "topcharts" && !isNewUser && <div><Suspense fallback={null}><TopChartsPage username={username} currentUser={user} mobileScreen={isMobile ? mobileScreen : null} onHasChapter={setHasMobileChapter} onGoToWorkout={goToWorkout} /></Suspense></div>}
-          {page === "boards" && !isNewUser && <div><Suspense fallback={null}><BoardPage username={username} currentUser={user} mobileScreen={isMobile ? mobileScreen : null} onHasChapter={setHasMobileChapter} /></Suspense></div>}
+          {page === "workout" && <div><WorkoutPage username={username} isNewUser={isNewUser} /></div>}
+          {page === "topcharts" && !isNewUser && <div><TopChartsPage username={username} currentUser={user} mobileScreen={isMobile ? mobileScreen : null} onHasChapter={setHasMobileChapter} onGoToWorkout={goToWorkout} /></div>}
+          {page === "boards" && !isNewUser && <div><BoardPage username={username} currentUser={user} mobileScreen={isMobile ? mobileScreen : null} onHasChapter={setHasMobileChapter} /></div>}
           {(page === "meet" || inCall) && !isNewUser && (
             <div style={{
               visibility: page === "meet" ? "visible" : "hidden",
@@ -264,12 +264,12 @@ export default function App() {
               position: page === "meet" ? "static" : "absolute",
               width: "100%", height: "100%",
             }}>
-              <Suspense fallback={null}><MeetPage currentUser={user} onCallActive={setInCall} /></Suspense>
+              <MeetPage currentUser={user} onCallActive={setInCall} />
             </div>
           )}
-          {page === "audio" && <Suspense fallback={null}><AudioPage currentTrack={currentTrack} setCurrentTrack={setCurrentTrack} isPlaying={isPlaying} setIsPlaying={setIsPlaying} /></Suspense>}
-          {page === "rule" && !isNewUser && <Suspense fallback={null}><RulePage user={user} /></Suspense>}
-          {page === "profile" && <Suspense fallback={null}><ProfilePage user={user} onDeleted={handleDeleted} onLogout={handleLogout} onAvatarUpdate={handleAvatar} onAliasUpdate={handleAlias} /></Suspense>}
+          {page === "audio" && <AudioPage currentTrack={currentTrack} setCurrentTrack={setCurrentTrack} isPlaying={isPlaying} setIsPlaying={setIsPlaying} />}
+          {page === "rule" && !isNewUser && <RulePage user={user} />}
+          {page === "profile" && <ProfilePage user={user} onDeleted={handleDeleted} onLogout={handleLogout} onAvatarUpdate={handleAvatar} onAliasUpdate={handleAlias} />}
         </div>
         <Scene figure={page === "meet" && inCall ? null : FIGURES[page] ?? null} isMobile={isMobile} />
       </div>

@@ -40,8 +40,7 @@ function stagedFigure(host, { reach, setup, extra = {} }) {
       .catch((e) => { loading = null; console.warn("Figure load:", e); })),
     start() {
       showing = true; lastDraw = 0;
-      attach();
-      me.prepare();
+      me.prepare().then(() => { if (showing && model && !renderer) attach(); });
       if (model) model.restart();
     },
     stop() { showing = false; returnStage(me); renderer = null; },
