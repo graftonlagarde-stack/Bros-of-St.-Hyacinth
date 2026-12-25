@@ -178,7 +178,7 @@ export function MeetPage({ currentUser, onCallActive }) {
           style={{width:"100%",boxSizing:"border-box",marginBottom:8,fontSize:13,padding:"6px 10px"}}
         />
         {/* User list */}
-        <div style={{maxHeight:200,overflowY:"auto",border:"1px solid var(--border)",borderRadius:6,padding:8,marginBottom:16}}>
+        <div style={{maxHeight:200,overflowY:"auto",border:"1px solid var(--border)",borderRadius:10,padding:8,marginBottom:16}}>
           {[...allUsers]
             .sort((a,b)=>{
               const la = (a.lastName || a.displayName.split(" ").slice(-1)[0] || "").toLowerCase();
@@ -211,7 +211,7 @@ export function MeetPage({ currentUser, onCallActive }) {
       <div className="page-title">MEET</div>
       <div className="page-sub">&ldquo;For where there are two or three gathered together in my name, there am I in the midst of them.&rdquo; &mdash; Matthew 18:20</div>
       <button className="btn btn-primary" onClick={() => setView("create")} style={{marginBottom:20,width:"100%",fontSize:13,padding:"10px 0"}}>+ Schedule a Call</button>
-      {joinError && <div style={{color:"rgba(255,68,85,0.8)",fontSize:13,marginBottom:12,padding:"8px 12px",border:"1px solid rgba(255,68,85,0.2)",borderRadius:4}}>{joinError}</div>}
+      {joinError && <div style={{color:"rgba(255,68,85,0.8)",fontSize:13,marginBottom:12,padding:"8px 12px",border:"1px solid rgba(255,68,85,0.2)",borderRadius:10}}>{joinError}</div>}
       {loading && <div style={{color:"var(--muted)",textAlign:"center",padding:32,fontFamily:"'Orbitron',sans-serif",letterSpacing:2,fontSize:12}}>LOADING…</div>}
       {!loading && meetings.length === 0 && <div style={{color:"var(--muted)",textAlign:"center",padding:32,fontSize:13}}>No upcoming calls scheduled.</div>}
       {meetings.filter(m => m.myStatus !== "declined" || m.createdBy === currentUser.id).map(m => {

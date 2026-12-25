@@ -15,7 +15,7 @@ export const MessageRow = memo(function MessageRow({
   if (msg.isSystem) return (
     <div style={{ textAlign:"center", margin:"12px 0", padding:"7px 18px",
       background:"rgba(255,51,68,0.08)", border:"1px solid rgba(255,51,68,0.25)",
-      borderRadius:4, fontSize:11, color:"var(--muted)", letterSpacing:0.3 }}>
+      borderRadius:10, fontSize:11, color:"var(--muted)", letterSpacing:0.3 }}>
       {msg.text}
     </div>
   );
@@ -126,7 +126,7 @@ export const MessageRow = memo(function MessageRow({
               {m.type?.startsWith("audio/") && (
                 <div onClick={() => act.openLightbox(m.dataUrl, "audio")}
                   style={{ display:"flex", alignItems:"center", gap:8, cursor:"pointer",
-                  background:"rgba(0,255,204,0.06)", border:"1px solid var(--border)", borderRadius:4, padding:"8px 12px", minWidth:180 }}>
+                  background:"rgba(0,255,204,0.06)", border:"1px solid var(--border)", borderRadius:10, padding:"8px 12px", minWidth:180 }}>
                   {/* Waveform SVG icon */}
                   <svg width="22" height="16" viewBox="0 0 22 16" fill="none" xmlns="http://www.w3.org/2000/svg" style={{flexShrink:0}}>
                     <rect x="0"  y="6" width="2" height="4"  rx="1" fill="rgba(0,255,140,0.7)"/>
@@ -191,7 +191,7 @@ export const MessageRow = memo(function MessageRow({
                     style={{ display:"flex", alignItems:"center", gap:3,
                       background: isMine ? "rgba(140,255,0,0.12)" : "rgba(0,20,50,0.8)",
                       border:`1px solid ${isMine ? "var(--accent)" : "var(--border)"}`,
-                      borderRadius:2, padding:"2px 8px", cursor:"pointer", fontSize:12, fontWeight:700,
+                      borderRadius:6, padding:"2px 8px", cursor:"pointer", fontSize:12, fontWeight:700,
                       color: isMine ? "var(--accent)" : "var(--muted)",
                       fontFamily:"'Orbitron',sans-serif", letterSpacing:1,
                       boxShadow: isMine ? "var(--glow-sm)" : "none",
@@ -206,7 +206,7 @@ export const MessageRow = memo(function MessageRow({
                         position:"absolute", bottom:"calc(100% + 6px)",
                         [isMe ? "right" : "left"]: 0,
                         background:"#0a1a0e", border:"1px solid rgba(136,255,0,0.25)",
-                        borderRadius:6, padding:"6px 10px", zIndex:250, whiteSpace:"nowrap",
+                        borderRadius:10, padding:"6px 10px", zIndex:250, whiteSpace:"nowrap",
                         boxShadow:"0 4px 20px rgba(0,0,0,0.8)",
                         fontSize:11, color:"var(--chrome)", fontFamily:"'Orbitron',sans-serif",
                         letterSpacing:0.5, lineHeight:1.8,

@@ -4,17 +4,7 @@ import { api } from "../../lib/api";
 import { BladeRingsCanvas } from "./BladeRingsCanvas";
 
 export const AuthCard = ({ children }) => (
-  <div style={{
-    width:"100%", maxWidth:420, position:"relative", zIndex:1,
-    background:"linear-gradient(155deg,rgba(0,14,8,0.98),rgba(0,5,3,1))",
-    border:"1px solid rgba(6,51,34,0.9)", borderRadius:2, padding:34, overflow:"hidden",
-    boxSizing:"border-box",
-  }}>
-    <div style={{position:"absolute",top:0,left:0,right:0,height:1,
-      background:"linear-gradient(90deg,#88ff00,#aaff44,#88ff00,#88ff00)",
-      backgroundSize:"300% 100%",opacity:0.8,animation:"sheen 2.5s var(--soft-steps) infinite"}} />
-    <div style={{position:"absolute",top:0,left:0,width:16,height:16,borderTop:"1px solid rgba(136,255,0,0.6)",borderLeft:"1px solid rgba(136,255,0,0.6)"}} />
-    <div style={{position:"absolute",bottom:0,right:0,width:16,height:16,borderBottom:"1px solid rgba(170,255,30,0.5)",borderRight:"1px solid rgba(170,255,30,0.5)"}} />
+  <div className="glass-window solid" style={{ width:"100%", maxWidth:420, zIndex:1, padding:34, boxSizing:"border-box" }}>
     {children}
   </div>
 );

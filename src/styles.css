@@ -17,7 +17,7 @@
     --text:      #d8f5c0;
     --muted:     #5a8a30;
     --danger:    #ff3344;
-    --radius:    2px;
+    --radius:    10px;  /* buttons and boxes; windows are rounder: see GLASS WINDOWS */
     --glow:      0 0 20px #88ff00bb, 0 0 60px #88ff0044, 0 0 100px #88ff0011;
     --glow-sm:   0 0 8px #88ff0099, 0 0 24px #88ff0033;
     --glow-lime: 0 0 10px #88ff0099, 0 0 28px #88ff0033;
@@ -25,9 +25,6 @@
     /* ease-in-out, but in 24 small steps: for soft glows and shines that have to be
        repainted, so that they don't make the browser repaint 60 times a second */
     --soft-steps: ease-in-out;
-    /* Glass panels: a glossy band along the top, a lit edge, and light spilling out below */
-    --gloss: linear-gradient(180deg, rgba(200,255,160,0.13) 0, rgba(80,170,70,0.05) 34px, transparent 35px);
-    --glass-light: 0 18px 44px -20px rgba(0,255,190,0.42), 0 10px 28px rgba(0,0,0,0.5), inset 0 1px 0 rgba(235,255,210,0.42);
     --chrome-grad: linear-gradient(155deg, #ffffff 0%, #eeffcc 30%, #aaff44 60%, #66dd00 85%, #338800 100%);
     --energy-grad: linear-gradient(135deg, #88ff00 0%, #aaff44 40%, #ccff88 80%, #88ff00 100%);
     --depth-grad:  linear-gradient(135deg, #88ff00 0%, #66cc00 50%, #aaff44 100%);
@@ -56,10 +53,6 @@
   }
   /* The same light on cards and tiles, slid by the graphics chip instead of repainted:
      a strip 11 cards long carrying the old pattern, moved 4 cards each way. */
-  @keyframes traceSlide {
-    from { transform: translateX(-36.3636%); }
-    to   { transform: translateX(36.3636%); }
-  }
   @keyframes energyBeat {
     0%,100% { box-shadow: 0 0 20px rgba(136,255,0,0.2), inset 0 0 40px rgba(0,255,180,0.03); }
     50%     { box-shadow: 0 0 40px rgba(0,255,180,0.45), inset 0 0 60px rgba(0,255,180,0.07); }
@@ -680,43 +673,43 @@
   }
 
   /* ── CARDS ── */
-  .card {
-    background: var(--gloss), linear-gradient(160deg, rgba(0,22,13,0.55) 0%, rgba(0,7,4,0.38) 50%, rgba(0,3,2,0.45) 100%);
-    border: 1px solid rgba(60,150,40,0.32);
-    border-top: 1px solid rgba(136,255,0,0.18);
-    border-left: 1px solid rgba(136,255,0,0.10);
-    border-radius: var(--radius); padding: 24px; margin-bottom: 16px;
-    position: relative; overflow: hidden; z-index: 1;
-    box-shadow: var(--glass-light), inset 0 0 60px rgba(136,255,0,0.02);
+  /* ── GLASS WINDOWS ── clear, rounded glass: light pooled along the top and bottom, and a
+     bright edge that catches it. All drawn on, nothing behind it is blurred, so it costs
+     nothing and the figures stay sharp. --edge is the colour of the edge (amber: a warning). */
+  .glass-window, .card, .stat-tile {
+    --edge: 136,255,0; --edge-light: 190,255,120; --edge-low: 26,255,190;
+    border-radius: 22px; position: relative; overflow: hidden;
+    background:
+      radial-gradient(120% 90px at 50% -30px, rgba(214,255,190,0.17), transparent 70%),
+      radial-gradient(90% 70px at 60% calc(100% + 30px), rgba(26,255,190,0.13), transparent 70%),
+      linear-gradient(165deg, rgba(6,34,18,0.46), rgba(0,9,5,0.44) 55%, rgba(0,14,10,0.48));
+    box-shadow:
+      0 22px 48px -22px rgba(0,255,190,0.40), 0 12px 30px rgba(0,0,0,0.5),
+      inset 0 0 22px rgba(150,255,120,0.07),
+      inset 0 10px 18px -12px rgba(235,255,215,0.35), inset 0 -12px 20px -14px rgba(26,255,190,0.45);
   }
-  /* Animated cyan trace across top */
-  .card::before {
-    content: ''; position: absolute; top: 0; left: 0; right: 0; height: 1px;
-    background: linear-gradient(90deg,
-      transparent 0%, transparent 30%,
-      rgba(136,255,0,0.0) 38%,
-      rgba(136,255,0,0.95) 47%,
-      rgba(170,255,30,0.95) 53%,
-      rgba(136,255,0,0.0) 62%,
-      transparent 70%, transparent 100%
-    );
-    background-size: 27.2727% 100%;
-    left: -600%; right: auto; width: 1100%;
-    animation: traceSlide 3.5s linear infinite;
-    will-change: transform;
+  .glass-window::after, .card::after, .stat-tile::after {
+    content: ''; position: absolute; inset: 0; border-radius: inherit; padding: 1.4px; pointer-events: none;
+    background: conic-gradient(from 300deg,
+      rgba(255,255,255,0.95), rgba(var(--edge-light),0.75) 40deg, rgba(var(--edge),0.22) 95deg,
+      rgba(var(--edge-low),0.30) 140deg, rgba(210,255,240,0.85) 185deg, rgba(var(--edge-low),0.35) 225deg,
+      rgba(var(--edge),0.22) 290deg, rgba(255,255,255,0.95));
+    -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+    -webkit-mask-composite: xor;
+    mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
   }
-  /* Cards that let their contents stick out can't hide the long strip: they repaint, as before */
-  .card.unclipped::before {
-    left: 0; right: 0; width: auto; background-size: 300% 100%;
-    animation-name: trace; will-change: auto;
+  .glass-window.amber, .card.amber { --edge: 255,136,0; --edge-light: 255,196,110; --edge-low: 255,170,40; }
+  .glass-window.gold { --edge: 255,204,0; --edge-light: 255,226,130; --edge-low: 220,190,60; }
+  .glass-window.red { --edge: 255,68,85; --edge-light: 255,150,160; --edge-low: 255,68,85; }
+  .glass-window.amber::after, .card.amber::after, .glass-window.gold::after, .glass-window.red::after {
+    background: linear-gradient(165deg, rgba(var(--edge-light),0.95), rgba(var(--edge),0.5) 30%, rgba(var(--edge),0.4) 70%, rgba(var(--edge-light),0.8));
   }
-  /* Corner bracket — top-left in lime */
-  .card::after {
-    content: ''; position: absolute; top: 0; left: 0;
-    width: 14px; height: 14px;
-    border-top: 1px solid rgba(136,255,0,0.6);
-    border-left: 1px solid rgba(136,255,0,0.6);
-  }
+  /* Windows that stand over the page rather than on it need a dark back to be read */
+  .glass-window.solid { background:
+      radial-gradient(120% 90px at 50% -30px, rgba(214,255,190,0.17), transparent 70%),
+      linear-gradient(155deg, rgba(0,16,9,0.985), rgba(0,6,4,0.99)); }
+
+  .card { padding: 24px; margin-bottom: 16px; z-index: 1; }
   .card-title {
     font-family: 'Orbitron', sans-serif; font-weight: 700; font-size: 11px;
     margin-bottom: 20px; display: flex; align-items: center; gap: 10px;
@@ -873,7 +866,7 @@
   .log-table tr:hover td { background: rgba(136,255,0,0.02); }
 
   .badge {
-    display: inline-block; padding: 2px 10px; border-radius: 1px; font-size: 11px;
+    display: inline-block; padding: 2px 10px; border-radius: 7px; font-size: 11px;
     font-weight: 700; letter-spacing: 1px; text-transform: uppercase;
     background: rgba(136,255,0,0.06); color: var(--accent);
     border: 1px solid rgba(136,255,0,0.2); font-family: 'Orbitron', sans-serif;
@@ -1053,37 +1046,9 @@
 
   /* ── STAT TILES ── */
   .stat-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-bottom: 28px; }
-  .stat-tile {
-    background: var(--gloss), linear-gradient(160deg, rgba(0,22,13,0.55) 0%, rgba(0,10,5,0.35) 50%, rgba(0,3,2,0.42) 100%);
-    border: 1px solid rgba(60,150,40,0.32);
-    border-top: 1px solid rgba(136,255,0,0.18);
-    border-left: 1px solid rgba(136,255,0,0.10);
-    border-radius: var(--radius); padding: 22px; position: relative; overflow: hidden;
-    animation: float 7s ease-in-out infinite;
-    box-shadow: var(--glass-light), inset 0 0 60px rgba(136,255,0,0.02);
-  }
+  .stat-tile { padding: 22px; animation: float 7s ease-in-out infinite; }
   .stat-tile:nth-child(2) { animation-delay: -2.3s; }
   .stat-tile:nth-child(3) { animation-delay: -4.6s; }
-  .stat-tile::before {
-    content: ''; position: absolute; top: 0; left: 0; right: 0; height: 1px;
-    background: linear-gradient(90deg,
-      transparent 0%, transparent 35%,
-      rgba(136,255,0,0.85) 47%,
-      rgba(136,255,0,0.85)  53%,
-      transparent 65%, transparent 100%
-    );
-    background-size: 27.2727% 100%;
-    left: -600%; right: auto; width: 1100%;
-    animation: traceSlide 4.5s linear infinite;
-    will-change: transform;
-  }
-  /* Corner bracket — bottom-right in cyan */
-  .stat-tile::after {
-    content: ''; position: absolute; bottom: 0; right: 0;
-    width: 10px; height: 10px;
-    border-bottom: 1px solid rgba(170,255,30,0.5);
-    border-right: 1px solid rgba(170,255,30,0.5);
-  }
   .stat-num {
     font-family: 'Orbitron', sans-serif; font-size: 28px; font-weight: 900;
     line-height: 1; letter-spacing: 2px;
@@ -1521,7 +1486,7 @@
   }
   .onboard-scroll-bar {
     position: absolute; top: 44%; left: 50%; transform: translateX(-50%);
-    width: calc(100% - 40px); max-width: 400px; height: 2px; z-index: 3; pointer-events: none;
+    width: calc(100% - 92px); max-width: 348px; height: 2px; /* between the window's round corners */ z-index: 3; pointer-events: none;
     background: rgba(136,255,0,0.9);
     box-shadow:
       0 0 4px  rgba(136,255,0,1),

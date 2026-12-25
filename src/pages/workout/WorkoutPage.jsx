@@ -267,7 +267,7 @@ export function WorkoutPage({ username, isNewUser }) {
       <div className="page-sub">&ldquo;The Lord is my strength and my praise: and he is become my salvation.&rdquo; &mdash; Psalms 117:14</div>
 
       {isNewUser && (
-        <div className="card" style={{ borderColor:"rgba(255,136,0,0.3)", marginBottom:16 }}>
+        <div className="card amber">
           <div style={{ fontFamily:"'Orbitron',sans-serif", fontSize:12, letterSpacing:1, color:"#ff8800", fontWeight:700, marginBottom:4 }}>
             ACCOUNT PENDING APPROVAL
           </div>
@@ -330,7 +330,7 @@ export function WorkoutPage({ username, isNewUser }) {
 
         {/* New PR flash */}
         {newPrEx && (
-          <div style={{background:"rgba(136,255,0,0.1)",border:"1px solid rgba(136,255,0,0.4)",borderRadius:4,
+          <div style={{background:"rgba(136,255,0,0.1)",border:"1px solid rgba(136,255,0,0.4)",borderRadius:10,
             padding:"8px 14px",marginBottom:12,fontSize:13,fontWeight:700,color:"#88ff00",
             fontFamily:"'Orbitron',sans-serif",letterSpacing:1,display:"flex",alignItems:"center",gap:8}}>
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
@@ -435,7 +435,7 @@ export function WorkoutPage({ username, isNewUser }) {
           <div className="pr-badge" style={{
             position:"absolute", top:14, right:16,
             display:"inline-flex", alignItems:"center", gap:5,
-            border:"1px solid rgba(136,255,0,0.35)", borderRadius:4,
+            border:"1px solid rgba(136,255,0,0.35)", borderRadius:10,
             padding:"3px 8px", background:"rgba(136,255,0,0.05)",
             fontFamily:"'Orbitron',sans-serif", pointerEvents:"none",
           }}>
@@ -468,7 +468,7 @@ export function WorkoutPage({ username, isNewUser }) {
               style={{padding:"6px 14px",border:`1px solid ${chartView===v?"var(--accent)":"var(--border)"}`,
                 background: chartView===v ? "rgba(136,255,0,0.08)" : "var(--surface2)",
                 color: chartView===v ? "var(--accent)" : "var(--muted)",
-                borderRadius:4,cursor:"pointer",fontSize:12,fontFamily:"'Orbitron',sans-serif",
+                borderRadius:10,cursor:"pointer",fontSize:12,fontFamily:"'Orbitron',sans-serif",
                 letterSpacing:1}}>
               {l}
             </button>
@@ -482,7 +482,7 @@ export function WorkoutPage({ username, isNewUser }) {
               style={{padding:"5px 12px",border:`1px solid ${chartPeriod===v?"var(--accent)":"var(--border)"}`,
                 background: chartPeriod===v ? "rgba(136,255,0,0.08)" : "var(--surface2)",
                 color: chartPeriod===v ? "var(--accent)" : "var(--muted)",
-                borderRadius:4,cursor:"pointer",fontSize:11,fontFamily:"'Orbitron',sans-serif",
+                borderRadius:10,cursor:"pointer",fontSize:11,fontFamily:"'Orbitron',sans-serif",
                 letterSpacing:1}}>
               {l}
             </button>
@@ -507,7 +507,7 @@ export function WorkoutPage({ username, isNewUser }) {
                 <YAxis stroke="#7a7a8a" tick={{fontSize:10}} width={42}
                   tickFormatter={v => chartExDef.type === "duration" ? formatDuration(v) : v} />
                 <Tooltip
-                  contentStyle={{background:"#141417",border:"1px solid #2a2a32",borderRadius:8,fontSize:11}}
+                  contentStyle={{background:"#141417",border:"1px solid #2a2a32",borderRadius:10,fontSize:11}}
                   labelFormatter={ts => new Date(ts).toLocaleDateString(undefined,{month:"short",day:"numeric",year:"numeric"})}
                   formatter={v => [chartExDef.type === "duration" ? formatDuration(v)
                     : chartView === "volume" && chartExDef.type === "weighted" ? `${v} lbs`

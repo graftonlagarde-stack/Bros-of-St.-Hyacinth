@@ -166,12 +166,7 @@ export function ProfilePage({ user, onDeleted, onLogout, onAvatarUpdate, onAlias
   };
 
   // ── Shared card style ────────────────────────────────────────────────────────
-  const cardStyle = {
-    background:"var(--gloss), linear-gradient(155deg,rgba(0,14,8,0.95),rgba(0,5,3,1))",
-    boxShadow:"var(--glass-light)",
-    border:"1px solid rgba(136,255,0,0.2)", borderRadius:4, padding: isMobile ? "20px 16px" : 28,
-    position:"relative", overflow:"hidden", marginBottom:16,
-  };
+  const cardStyle = { padding: isMobile ? "20px 16px" : 28, marginBottom:16 };
   const sectionTitle = (text) => (
     <div style={{fontFamily:"'Orbitron',sans-serif",fontSize:11,fontWeight:900,letterSpacing:3,
       color:"rgba(136,255,0,0.7)",textTransform:"uppercase",marginBottom:16}}>
@@ -196,10 +191,7 @@ export function ProfilePage({ user, onDeleted, onLogout, onAvatarUpdate, onAlias
       <div className="page-title">MY PROFILE</div>
 
       {/* ── Section 1: Account Info ── */}
-      <div style={cardStyle}>
-        <div style={{position:"absolute",top:0,left:0,right:0,height:1,
-          background:"linear-gradient(90deg,#88ff00,#aaff44)",backgroundSize:"300% 100%",
-          opacity:0.5,animation:"sheen 2.5s var(--soft-steps) infinite"}} />
+      <div className="glass-window" style={cardStyle}>
         {sectionTitle("Account")}
         <div style={{display:"flex",alignItems:"center",gap:16,marginBottom:20}}>
           {user.avatarUrl
@@ -233,7 +225,7 @@ export function ProfilePage({ user, onDeleted, onLogout, onAvatarUpdate, onAlias
               onClick={() => setDeleteStep(true)}>DELETE ACCOUNT</button>
           ) : (
             <div style={{width:"100%",background:"rgba(255,68,85,0.06)",border:"1px solid rgba(255,68,85,0.25)",
-              borderRadius:4,padding:18,marginTop:8}}>
+              borderRadius:10,padding:18,marginTop:8}}>
               <div style={{color:"#ff4455",fontSize:12,fontWeight:700,marginBottom:12,
                 fontFamily:"'Orbitron',sans-serif",letterSpacing:1}}>⚠ CONFIRM ACCOUNT DELETION</div>
               <div style={{color:"var(--muted)",fontSize:12,marginBottom:14}}>
@@ -262,14 +254,11 @@ export function ProfilePage({ user, onDeleted, onLogout, onAvatarUpdate, onAlias
       </div>
 
       {/* ── Section 2: Chapter ── */}
-      <div style={cardStyle}>
-        <div style={{position:"absolute",top:0,left:0,right:0,height:1,
-          background:"linear-gradient(90deg,#00ffcc,#88ff00)",backgroundSize:"300% 100%",
-          opacity:0.4,animation:"sheen 3s var(--soft-steps) infinite"}} />
+      <div className="glass-window" style={cardStyle}>
         {sectionTitle("Chapter")}
         {chapterMsg && (
           <div style={{background:"rgba(136,255,0,0.07)",border:"1px solid rgba(136,255,0,0.2)",
-            borderRadius:3,padding:"10px 14px",fontSize:13,marginBottom:14,color:"#88ff00"}}>
+            borderRadius:8,padding:"10px 14px",fontSize:13,marginBottom:14,color:"#88ff00"}}>
             {chapterMsg}
           </div>
         )}
@@ -289,7 +278,7 @@ export function ProfilePage({ user, onDeleted, onLogout, onAvatarUpdate, onAlias
             {chapters.length === 0 ? (
               <div style={{color:"var(--muted)",fontSize:13}}>No chapters have been created yet.</div>
             ) : chapters.map(c => (
-              <div key={c.id} style={{border:"1px solid rgba(136,255,0,0.1)",borderRadius:4,
+              <div key={c.id} style={{border:"1px solid rgba(136,255,0,0.1)",borderRadius:10,
                 padding:"14px 16px",marginBottom:10,display:"flex",justifyContent:"space-between",alignItems:"center",flexWrap:"wrap",gap:8}}>
                 <div>
                   <div style={{fontWeight:700,fontSize:14,marginBottom:2}}>{c.name}</div>
@@ -324,7 +313,7 @@ export function ProfilePage({ user, onDeleted, onLogout, onAvatarUpdate, onAlias
               Your previous request was not approved. You may request to join another chapter.
             </div>
             {chapters.map(c => (
-              <div key={c.id} style={{border:"1px solid rgba(136,255,0,0.1)",borderRadius:4,
+              <div key={c.id} style={{border:"1px solid rgba(136,255,0,0.1)",borderRadius:10,
                 padding:"14px 16px",marginBottom:10,display:"flex",justifyContent:"space-between",alignItems:"center",gap:8}}>
                 <div>
                   <div style={{fontWeight:700,fontSize:14}}>{c.name}</div>
@@ -400,10 +389,7 @@ export function ProfilePage({ user, onDeleted, onLogout, onAvatarUpdate, onAlias
 
       {/* ── Section 4: Arch-Admin Chapter Management ── */}
       {isArchAdmin && (
-        <div style={cardStyle}>
-          <div style={{position:"absolute",top:0,left:0,right:0,height:1,
-            background:"linear-gradient(90deg,#ffaa00,#ff6600)",backgroundSize:"300% 100%",
-            opacity:0.5,animation:"sheen 2s var(--soft-steps) infinite"}} />
+        <div className="glass-window" style={cardStyle}>
           {sectionTitle("Arch-Admin: Chapter Management")}
 
           {/* Create chapter */}
@@ -435,7 +421,7 @@ export function ProfilePage({ user, onDeleted, onLogout, onAvatarUpdate, onAlias
               <div style={{fontFamily:"'Orbitron',sans-serif",fontSize:10,letterSpacing:2,
                 color:"var(--muted)",marginBottom:10}}>ALL CHAPTERS</div>
               {chapters.map(c => (
-                <div key={c.id} style={{border:"1px solid rgba(136,255,0,0.1)",borderRadius:4,
+                <div key={c.id} style={{border:"1px solid rgba(136,255,0,0.1)",borderRadius:10,
                   padding:"14px 16px",marginBottom:10}}>
                   <div style={{display:"flex",justifyContent:"space-between",alignItems:"flex-start",gap:8,flexWrap:"wrap"}}>
                     <div>
@@ -489,7 +475,7 @@ export function ProfilePage({ user, onDeleted, onLogout, onAvatarUpdate, onAlias
                     <div style={{marginTop:12,display:"flex",gap:8,alignItems:"center",flexWrap:"wrap"}}>
                       <select value={adminPickUser} onChange={e=>setAdminPickUser(e.target.value)}
                         style={{flex:1,padding:"8px 10px",background:"var(--surface)",border:"1px solid var(--border)",
-                          color:"var(--text)",borderRadius:3,fontSize:13}}>
+                          color:"var(--text)",borderRadius:8,fontSize:13}}>
                         <option value="">Select a user…</option>
                         {[...allUsers].sort((a,b)=>{
                           const la=(a.lastName||a.displayName||"").toLowerCase();

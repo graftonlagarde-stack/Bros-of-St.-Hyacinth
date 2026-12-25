@@ -40,22 +40,12 @@ export function RankCard({ username, exercise, myPr, communityPrs = [], needsBod
                  : "Best Duration";
 
   return (
-    <div style={{
-      background: "var(--gloss), linear-gradient(160deg,rgba(0,22,13,.55),rgba(0,12,7,.38) 50%,rgba(0,4,2,.45))",
-      border: "1px solid rgba(136,255,0,.28)", borderTop: "1px solid rgba(136,255,0,.30)",
-      borderLeft: "1px solid rgba(136,255,0,.18)",
-      boxShadow: "0 2px 0 rgba(136,255,0,0.10), 0 8px 24px rgba(0,0,0,0.6), 0 28px 64px rgba(0,0,0,0.5), inset 0 1px 0 rgba(136,255,0,0.15), inset 0 0 60px rgba(136,255,0,0.025)",
-      borderRadius: "var(--radius)", padding: "26px 30px 24px", marginBottom: 24,
-      position: "relative", overflow: "hidden", animation: "rankGlow 4s var(--soft-steps) infinite",
-    }}>
-      <div style={{ position:"absolute", top:0, left:0, width:18, height:18, borderTop:"2px solid var(--lime)", borderLeft:"2px solid var(--lime)" }} />
-      <div style={{ position:"absolute", bottom:0, right:0, width:18, height:18, borderBottom:"2px solid var(--cyan)", borderRight:"2px solid var(--cyan)" }} />
-      <div style={{ position:"absolute", top:0, left:0, right:0, height:1, background:"var(--energy-grad)", backgroundSize:"300% 300%", animation:"sheen 2s var(--soft-steps) infinite" }} />
+    <div className="glass-window" style={{ padding: "26px 30px 24px", marginBottom: 24, animation: "rankGlow 4s var(--soft-steps) infinite" }}>
       <div className="rank-head" style={{ display:"flex", alignItems:"center", justifyContent:"space-between", marginBottom:22 }}>
         <div style={{ fontFamily:"'Orbitron',sans-serif", fontWeight:700, fontSize:11, letterSpacing:2, textTransform:"uppercase", color:"var(--accent)", display:"flex", alignItems:"center", gap:8 }}>
           <span style={{ color:"var(--lime)" }}>◆</span> Your Rank
         </div>
-        <div style={{ fontFamily:"'Orbitron',sans-serif", fontSize:10, color:"var(--muted)", letterSpacing:1.5, textTransform:"uppercase", background:"rgba(136,255,0,.05)", border:"1px solid var(--border)", padding:"3px 10px", borderRadius:2 }}>
+        <div style={{ fontFamily:"'Orbitron',sans-serif", fontSize:10, color:"var(--muted)", letterSpacing:1.5, textTransform:"uppercase", background:"rgba(136,255,0,.05)", border:"1px solid var(--border)", padding:"3px 10px", borderRadius:6 }}>
           {exercise} · {subtitle}
         </div>
       </div>
@@ -84,7 +74,7 @@ export function RankCard({ username, exercise, myPr, communityPrs = [], needsBod
               {ordinal(rank)}
             </div>
             <div style={{ fontSize:11, color:"var(--muted)", fontFamily:"'Orbitron',sans-serif", letterSpacing:1.5, textTransform:"uppercase" }}>of {total} athlete{total !== 1 ? "s" : ""}</div>
-            {medal && <div style={{ fontSize:10, fontFamily:"'Orbitron',sans-serif", fontWeight:700, letterSpacing:2, textTransform:"uppercase", padding:"3px 10px", borderRadius:2, color:medal.color, border:"1px solid "+medal.color+"55", background:medal.color+"10", boxShadow:medal.shadow }}>{medal.label}</div>}
+            {medal && <div style={{ fontSize:10, fontFamily:"'Orbitron',sans-serif", fontWeight:700, letterSpacing:2, textTransform:"uppercase", padding:"3px 10px", borderRadius:6, color:medal.color, border:"1px solid "+medal.color+"55", background:medal.color+"10", boxShadow:medal.shadow }}>{medal.label}</div>}
           </div>
           <div style={{ width:1, height:64, flexShrink:0, background:"linear-gradient(180deg,transparent,rgba(136,255,0,.25),transparent)" }} />
           <div style={{ display:"flex", flexDirection:"column", gap:16, flex:1, minWidth:190 }}>

@@ -142,7 +142,7 @@ export function ChatInput({ draft, isMobile, focusedRef, onSend }) {
         <div style={{
           padding: "8px 12px", marginBottom: 6,
           background: "rgba(255,60,60,0.15)", border: "1px solid rgba(255,60,60,0.4)",
-          borderRadius: 4, color: "#ff6060", fontSize: 12,
+          borderRadius: 10, color: "#ff6060", fontSize: 12,
           fontFamily: "'Orbitron',sans-serif", letterSpacing: 0.5,
         }}>
           You cannot attach more than three files to a message.
@@ -153,7 +153,7 @@ export function ChatInput({ draft, isMobile, focusedRef, onSend }) {
       {mediaFiles.length > 0 && (
         <div style={{ display:"flex", gap:8, marginBottom:6, flexWrap:"wrap" }}>
           {mediaFiles.map(f => (
-            <div key={f.id} style={{ position:"relative", height:60, borderRadius:4, overflow:"hidden", background:"#000", minWidth:52, flexShrink:0 }}>
+            <div key={f.id} style={{ position:"relative", height:60, borderRadius:10, overflow:"hidden", background:"#000", minWidth:52, flexShrink:0 }}>
               {f.type?.startsWith("video/")
                 ? <video src={f.blobUrl} style={{ height:60, objectFit:"cover" }} muted />
                 : f.type?.startsWith("audio/")
@@ -189,7 +189,7 @@ export function ChatInput({ draft, isMobile, focusedRef, onSend }) {
           position:"fixed", left:360, right:"var(--chat-right, 0px)", zIndex:12,
           bottom:150, margin:"0 28px", padding:"10px 16px",
           background:"rgba(255,60,60,0.15)", border:"1px solid rgba(255,60,60,0.4)",
-          borderRadius:4, color:"#ff6060", fontSize:13,
+          borderRadius:10, color:"#ff6060", fontSize:13,
           fontFamily:"'Orbitron',sans-serif", letterSpacing:0.5,
         }}>
           You cannot attach more than three files to a message.
@@ -200,7 +200,7 @@ export function ChatInput({ draft, isMobile, focusedRef, onSend }) {
       {mediaFiles.length > 0 && (
         <div style={{ position:"fixed", bottom:78, left:360, right:"var(--chat-right, 0px)", padding:"8px 28px", display:"flex", gap:10, zIndex:11 }}>
           {mediaFiles.map(f => (
-            <div key={f.id} style={{ position:"relative", height:72, borderRadius:4, overflow:"hidden", background:"#000", minWidth:64, flexShrink:0 }}>
+            <div key={f.id} style={{ position:"relative", height:72, borderRadius:10, overflow:"hidden", background:"#000", minWidth:64, flexShrink:0 }}>
               {f.type?.startsWith("video/") ? <video src={f.blobUrl} style={{ height:72, objectFit:"cover" }} muted />
                 : f.type?.startsWith("audio/") ? <div style={{ height:72, width:100, display:"flex", alignItems:"center", justifyContent:"center", background:"var(--surface2)", border:"1px solid var(--border)" }}><span style={{ fontSize:24 }}>🎵</span></div>
                 : <img src={f.blobUrl} alt="preview" style={{ height:72, objectFit:"cover" }} />

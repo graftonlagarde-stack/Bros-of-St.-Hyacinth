@@ -146,14 +146,14 @@ export function RulePage({ user }) {
   // ── Toolbar ─────────────────────────────────────────────────────────────────
   const TB = {
     cursor:"pointer", background:"rgba(136,255,0,0.07)", border:"1px solid rgba(136,255,0,0.2)",
-    color:"var(--chrome)", borderRadius:3, padding:"3px 8px", fontSize:12,
+    color:"var(--chrome)", borderRadius:8, padding:"3px 8px", fontSize:12,
     fontFamily:"'Orbitron',sans-serif", letterSpacing:0.5, transition:"all 0.15s",
   };
 
   const Toolbar = ({ secId }) => (
     <div style={{ display:"flex", flexWrap:"wrap", gap:4, marginBottom:8,
       padding:"8px", background:"rgba(0,0,0,0.3)",
-      border:"1px solid rgba(136,255,0,0.15)", borderRadius:"4px 4px 0 0" }}>
+      border:"1px solid rgba(136,255,0,0.15)", borderRadius:"10px 10px 0 0" }}>
       <button style={TB} title="Bold"          onMouseDown={e=>{e.preventDefault();exec("bold");}}>𝗕</button>
       <button style={TB} title="Italic"        onMouseDown={e=>{e.preventDefault();exec("italic");}}>𝘐</button>
       <button style={TB} title="Underline"     onMouseDown={e=>{e.preventDefault();exec("underline");}}>U̲</button>
@@ -190,7 +190,7 @@ export function RulePage({ user }) {
       )}
 
       {loaded && sectionIndex.map((sec, idx) => (
-        <div key={sec.id} className={editMode && isArchAdmin ? "card unclipped" : "card"} style={{ overflow: editMode && isArchAdmin ? "visible" : "hidden" }}>
+        <div key={sec.id} className="card" style={{ overflow: editMode && isArchAdmin ? "visible" : "hidden" }}>
 
           {/* Section header */}
           <div style={{ display:"flex", alignItems:"center", gap:8, marginBottom: editMode && isArchAdmin ? 4 : 16, flexWrap:"wrap" }}>
@@ -204,7 +204,7 @@ export function RulePage({ user }) {
                 autoFocus
                 style={{ flex:1, background:"rgba(0,0,0,0.4)", border:"1px solid rgba(136,255,0,0.5)",
                   color:"var(--accent)", fontFamily:"'Orbitron',sans-serif", fontSize:11, fontWeight:700,
-                  letterSpacing:2, textTransform:"uppercase", padding:"4px 8px", borderRadius:3, outline:"none" }}
+                  letterSpacing:2, textTransform:"uppercase", padding:"4px 8px", borderRadius:8, outline:"none" }}
               />
             ) : (
               <div className="card-title" style={{ marginBottom:0, flex:1,
@@ -295,7 +295,7 @@ export function RulePage({ user }) {
               <button className="btn btn-sm"
                 style={{ fontSize:10, padding:"6px 14px", background:"rgba(136,255,0,0.08)",
                   border:"1px solid rgba(136,255,0,0.3)", color:"var(--accent)",
-                  fontFamily:"'Orbitron',sans-serif", letterSpacing:1, cursor:"pointer", borderRadius:3 }}
+                  fontFamily:"'Orbitron',sans-serif", letterSpacing:1, cursor:"pointer", borderRadius:8 }}
                 onClick={addSection}>
                 + Add Section
               </button>

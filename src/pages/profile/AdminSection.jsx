@@ -89,11 +89,11 @@ export function AdminSection({ currentUser, cardStyle, sectionTitle }) {
         </div>
         <div style={{display:"flex", alignItems:"center", gap:8, flexWrap:"wrap", flexShrink:0}}>
           <div style={{fontSize:9,fontWeight:700,letterSpacing:1.5,padding:"3px 8px",whiteSpace:"nowrap",
-            border:`1px solid ${badge.color}44`,borderRadius:2,
+            border:`1px solid ${badge.color}44`,borderRadius:6,
             color:badge.color,fontFamily:"'Orbitron',sans-serif"}}>{badge.label}</div>
           {u.role === "new_user" && (
             <button onClick={() => handleApprove(u.id)}
-              style={{fontSize:9,padding:"3px 8px",cursor:"pointer",borderRadius:2,whiteSpace:"nowrap",
+              style={{fontSize:9,padding:"3px 8px",cursor:"pointer",borderRadius:6,whiteSpace:"nowrap",
                 background:"rgba(255,136,0,0.1)",border:"1px solid rgba(255,136,0,0.4)",
                 color:"#ff8800",fontFamily:"'Orbitron',sans-serif",letterSpacing:1}}>
               APPROVE
@@ -101,7 +101,7 @@ export function AdminSection({ currentUser, cardStyle, sectionTitle }) {
           )}
           {isArchAdmin && u.role !== "arch_admin" && u.role !== "new_user" && !isMe && (
             <button onClick={() => handleSetRole(u.id, u.role === "admin" ? "user" : "admin")}
-              style={{fontSize:9,padding:"3px 8px",cursor:"pointer",borderRadius:2,whiteSpace:"nowrap",
+              style={{fontSize:9,padding:"3px 8px",cursor:"pointer",borderRadius:6,whiteSpace:"nowrap",
                 background:"rgba(136,255,0,0.06)",border:"1px solid rgba(136,255,0,0.2)",
                 color:"var(--accent)",fontFamily:"'Orbitron',sans-serif",letterSpacing:1}}>
               {u.role === "admin" ? "DEMOTE" : "MAKE ADMIN"}
@@ -109,7 +109,7 @@ export function AdminSection({ currentUser, cardStyle, sectionTitle }) {
           )}
           {canDelete(u) && (
             <button onClick={() => setConfirm({ userId: u.id, name: u.displayName })}
-              style={{fontSize:9,padding:"3px 8px",cursor:"pointer",borderRadius:2,whiteSpace:"nowrap",
+              style={{fontSize:9,padding:"3px 8px",cursor:"pointer",borderRadius:6,whiteSpace:"nowrap",
                 background:"rgba(255,68,85,0.06)",border:"1px solid rgba(255,68,85,0.25)",
                 color:"#ff4455",fontFamily:"'Orbitron',sans-serif",letterSpacing:1}}>
               DELETE
@@ -121,7 +121,7 @@ export function AdminSection({ currentUser, cardStyle, sectionTitle }) {
   };
 
   return (
-    <div style={{...cardStyle, borderColor:"rgba(255,204,0,0.2)"}}>
+    <div className="glass-window gold" style={cardStyle}>
       <div style={{position:"absolute",top:0,left:0,right:0,height:1,
         background:"linear-gradient(90deg,#ffcc00,#88ff00,#ffcc00)",backgroundSize:"300% 100%",
         opacity:0.7,animation:"sheen 2.5s var(--soft-steps) infinite"}} />
@@ -144,7 +144,7 @@ export function AdminSection({ currentUser, cardStyle, sectionTitle }) {
             if (pending.length === 0) return null;
             return (
               <div style={{marginTop:20, padding:"14px 16px",
-                border:"1px solid rgba(255,136,0,0.3)", borderRadius:4,
+                border:"1px solid rgba(255,136,0,0.3)", borderRadius:10,
                 background:"rgba(255,136,0,0.04)"}}>
                 <div style={{fontFamily:"'Orbitron',sans-serif",fontSize:10,letterSpacing:2,
                   color:"#ff8800",fontWeight:700,marginBottom:8}}>
@@ -162,8 +162,7 @@ export function AdminSection({ currentUser, cardStyle, sectionTitle }) {
           background:"rgba(0,0,0,0.6)",backdropFilter:"blur(2px)",
           display:"flex",alignItems:"center",justifyContent:"center",
         }} onClick={() => setConfirm(null)}>
-          <div style={{width:340,background:"linear-gradient(155deg,rgba(0,14,8,0.99),rgba(0,5,3,1))",
-            border:"1px solid rgba(255,68,85,0.3)",borderRadius:4,padding:28}}
+          <div className="glass-window solid red" style={{width:340,maxWidth:"92vw",boxSizing:"border-box",padding:28}}
             onClick={e => e.stopPropagation()}>
             <div style={{color:"#ff4455",fontSize:12,fontWeight:700,marginBottom:10,
               fontFamily:"'Orbitron',sans-serif",letterSpacing:1,textTransform:"uppercase"}}>

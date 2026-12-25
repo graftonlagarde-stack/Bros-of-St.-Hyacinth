@@ -179,7 +179,7 @@ export function BodyWeightPanel({ entries, onLog, onDelete }) {
                 style={{padding:"5px 12px",border:`1px solid ${period===v?"var(--accent)":"var(--border)"}`,
                   background: period===v ? "rgba(136,255,0,0.08)" : "var(--surface2)",
                   color: period===v ? "var(--accent)" : "var(--muted)",
-                  borderRadius:4,cursor:"pointer",fontSize:11,fontFamily:"'Orbitron',sans-serif",letterSpacing:1}}>
+                  borderRadius:10,cursor:"pointer",fontSize:11,fontFamily:"'Orbitron',sans-serif",letterSpacing:1}}>
                 {l}
               </button>
             ))}
@@ -195,7 +195,7 @@ export function BodyWeightPanel({ entries, onLog, onDelete }) {
                     tickFormatter={ts => { const d = new Date(ts); return `${d.getMonth()+1}/${d.getDate()}`; }} />
                   <YAxis stroke="#7a7a8a" tick={{fontSize:10}} width={42}
                     domain={[0, dataMax => Math.ceil(dataMax + 2)]} />
-                  <Tooltip contentStyle={{background:"#141417",border:"1px solid #2a2a32",borderRadius:8,fontSize:11}}
+                  <Tooltip contentStyle={{background:"#141417",border:"1px solid #2a2a32",borderRadius:10,fontSize:11}}
                     labelFormatter={ts => bwFmtDate(ts)} formatter={v => [`${bwFmtLbs(v)} lbs`, "Body weight"]} />
                   <Line type="monotone" dataKey="value" stroke="var(--accent)" strokeWidth={2.5}
                     dot={{fill:"var(--accent)",r:3}} activeDot={{r:5}} />

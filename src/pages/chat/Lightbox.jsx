@@ -31,7 +31,7 @@ function VideoLightbox({ src, onClose }) {
         fontSize: 20, cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center",
       }}>✕</button>
       <video ref={videoRef} src={src} controls autoPlay
-        style={{ maxWidth: "95vw", maxHeight: "90svh", borderRadius: 4 }}
+        style={{ maxWidth: "95vw", maxHeight: "90svh", borderRadius: 10 }}
         onClick={e => e.stopPropagation()} />
     </div>,
     document.body
@@ -56,7 +56,7 @@ export function Lightbox({ src, type, onClose }) {
               borderRadius: "50%", width: 36, height: 36, color: "#fff",
               fontSize: 20, cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center",
             }}>✕</button>
-            <img src={src} alt="fullscreen" style={{ maxWidth: "95vw", maxHeight: "90svh", borderRadius: 4, objectFit: "contain" }} onClick={e => e.stopPropagation()} />
+            <img src={src} alt="fullscreen" style={{ maxWidth: "95vw", maxHeight: "90svh", borderRadius: 10, objectFit: "contain" }} onClick={e => e.stopPropagation()} />
           </div>,
           document.body
         )

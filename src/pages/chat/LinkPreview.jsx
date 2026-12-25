@@ -38,7 +38,7 @@ export function LinkPreview({ url, onLoad }) {
     <a href={url} target="_blank" rel="noopener noreferrer"
       style={{ display:"block", marginTop:8, textDecoration:"none",
         background:"rgba(0,0,0,0.45)", border:"1px solid rgba(136,255,0,0.2)",
-        borderLeft:"3px solid rgba(136,255,0,0.6)", borderRadius:4,
+        borderLeft:"3px solid rgba(136,255,0,0.6)", borderRadius:10,
         overflow:"hidden", color:"inherit", cursor:"pointer" }}
       onClick={e => e.stopPropagation()}>
       {data.image && (

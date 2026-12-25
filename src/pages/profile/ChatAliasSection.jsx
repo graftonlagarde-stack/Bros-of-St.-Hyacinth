@@ -41,7 +41,7 @@ export function ChatAliasSection({ user, onUpdate }) {
       {/* Preview */}
       <div style={label}>PREVIEW</div>
       <div style={{display:"flex",alignItems:"center",gap:10,padding:"10px 14px",
-        background:"var(--surface2)",borderRadius:8,marginBottom:18,border:"1px solid var(--border)"}}>
+        background:"var(--surface2)",borderRadius:10,marginBottom:18,border:"1px solid var(--border)"}}>
         <AvatarPhoto src={previewAvatar} alt={previewName} size={36} />
         <div style={{fontWeight:600,fontSize:13}}>{previewName}</div>
       </div>
@@ -55,7 +55,7 @@ export function ChatAliasSection({ user, onUpdate }) {
           placeholder="Leave blank to use your real name"
           maxLength={32}
           style={{flex:1,background:"var(--surface2)",border:"1px solid var(--border)",
-            borderRadius:4,padding:"8px 12px",color:"var(--text)",fontSize:13,outline:"none"}}
+            borderRadius:10,padding:"8px 12px",color:"var(--text)",fontSize:13,outline:"none"}}
         />
         <button className="btn" onClick={saveName} disabled={saving}
           style={{padding:"8px 16px",fontSize:11,letterSpacing:1,whiteSpace:"nowrap",

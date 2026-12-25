@@ -98,7 +98,7 @@ export function BodyFatPanel({ weights }) {
   }
 
   const label = { fontSize: 10, fontFamily: "'Orbitron',sans-serif", letterSpacing: 1, color: "var(--muted)", marginBottom: 6 };
-  const tile  = { background:"var(--surface2)", border:"1px solid var(--border)", borderRadius:6, padding:"10px 12px", minWidth:0 };
+  const tile  = { background:"var(--surface2)", border:"1px solid var(--border)", borderRadius:10, padding:"10px 12px", minWidth:0 };
   const tileValue = { fontFamily:"'Orbitron',sans-serif", fontWeight:700, fontSize:16, color:"var(--text)", lineHeight:1.2 };
   const noWeight = <span style={{fontSize:12,color:"var(--muted)",fontFamily:"inherit",fontWeight:400}}>Log a weigh-in</span>;
 
@@ -121,7 +121,7 @@ export function BodyFatPanel({ weights }) {
                 {bfFmt1(stats.bf)}<span style={{fontSize:16,fontWeight:700}}>%</span>
               </div>
               <span style={{fontFamily:"'Orbitron',sans-serif",fontSize:10,letterSpacing:1,color:"var(--accent)",
-                border:"1px solid rgba(136,255,0,0.35)",background:"rgba(136,255,0,0.08)",borderRadius:4,padding:"3px 8px",textTransform:"uppercase"}}>
+                border:"1px solid rgba(136,255,0,0.35)",background:"rgba(136,255,0,0.08)",borderRadius:10,padding:"3px 8px",textTransform:"uppercase"}}>
                 {stats.category}
               </span>
             </div>

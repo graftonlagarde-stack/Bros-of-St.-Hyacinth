@@ -32,7 +32,7 @@ export function UsDateTimeInput({ value, onChange }) {
     onChange(`${next.year}-${pad(Number(next.month) + 1)}-${pad(next.day)}T${pad(h)}:${pad(next.minute)}`);
   };
 
-  const sel = { background:"var(--surface2)", color:"var(--text)", border:"1px solid var(--border)", borderRadius:4, padding:"8px 6px", fontSize:14, flex:"1 1 auto", minWidth:0 };
+  const sel = { background:"var(--surface2)", color:"var(--text)", border:"1px solid var(--border)", borderRadius:10, padding:"8px 6px", fontSize:14, flex:"1 1 auto", minWidth:0 };
   return (
     <div style={{display:"flex",flexWrap:"wrap",gap:6,marginBottom:16}}>
       <div style={{display:"flex",gap:6,flex:"1 1 260px"}}>
