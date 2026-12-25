@@ -7,6 +7,7 @@ import { EXERCISES, EXERCISE_GROUPS, EXERCISE_LIST, EXERCISE_MAP, isBwExercise }
 import { AvatarInitials, AvatarPhoto } from "../../components/Avatar";
 import { RankCard } from "./RankCard";
 import { formatDuration } from "../../lib/format";
+import PageTitle from "../../components/PageTitle";
 
 // ─── TOP CHARTS PAGE ──────────────────────────────────────────────────────────
 export function TopChartsPage({ username, currentUser, mobileScreen, onHasChapter, onGoToWorkout }) {
@@ -86,7 +87,7 @@ export function TopChartsPage({ username, currentUser, mobileScreen, onHasChapte
   return (
     <div className="page" style={{position:"relative"}}>
       <div style={{display:"flex",alignItems:"flex-start",justifyContent:"space-between",flexWrap:"wrap",gap:8,marginBottom:4}}>
-        <div className="page-title" style={{marginBottom:0}}>TOP <span className="accentText">CHARTS</span></div>
+        <PageTitle text="TOP" accent="CHARTS" style={{marginBottom:0}} />
         {membership && !isMobile && (
           <div style={{display:"flex",borderBottom:"1px solid rgba(136,255,0,0.12)",alignSelf:"flex-end"}}>
             {["global","chapter"].map(tab => (

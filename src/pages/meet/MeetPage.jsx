@@ -4,6 +4,7 @@ import { api } from "../../lib/api";
 import { AvatarPhoto } from "../../components/Avatar";
 import { UsDateTimeInput } from "./UsDateTimeInput";
 import { DailyCallScreen } from "./DailyCallScreen";
+import PageTitle from "../../components/PageTitle";
 
 export function MeetPage({ currentUser, onCallActive }) {
   const isMobile = useIsMobile();
@@ -146,7 +147,7 @@ export function MeetPage({ currentUser, onCallActive }) {
   if (view === "create") return (
     <div style={{opacity,transition:"opacity 0.35s ease"}}>
     <div className="page">
-      <div className="page-title">SCHEDULE <span className="accentText">CALL</span></div>
+      <PageTitle text="SCHEDULE" accent="CALL" />
       <div className="card">
         <div className="form-label" style={{marginBottom:6}}>Title</div>
         <input value={title} onChange={e => setTitle(e.target.value)} placeholder="e.g. Weekly Check-In" style={{width:"100%",boxSizing:"border-box",marginBottom:16}} />
@@ -208,7 +209,7 @@ export function MeetPage({ currentUser, onCallActive }) {
   return (
     <div style={{opacity,transition:"opacity 0.35s ease"}}>
     <div className="page">
-      <div className="page-title">MEET</div>
+      <PageTitle text="MEET" />
       <div className="page-sub">&ldquo;For where there are two or three gathered together in my name, there am I in the midst of them.&rdquo; &mdash; Matthew 18:20</div>
       <button className="btn btn-primary" onClick={() => setView("create")} style={{marginBottom:20,width:"100%",fontSize:13,padding:"10px 0"}}>+ Schedule a Call</button>
       {joinError && <div style={{color:"rgba(255,68,85,0.8)",fontSize:13,marginBottom:12,padding:"8px 12px",border:"1px solid rgba(255,68,85,0.2)",borderRadius:10}}>{joinError}</div>}

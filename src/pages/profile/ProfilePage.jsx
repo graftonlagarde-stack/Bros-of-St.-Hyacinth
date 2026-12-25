@@ -5,6 +5,7 @@ import { AvatarInitials, AvatarPhoto } from "../../components/Avatar";
 import { AvatarUpload } from "./AvatarUpload";
 import { ChatAliasSection } from "./ChatAliasSection";
 import { AdminSection } from "./AdminSection";
+import PageTitle from "../../components/PageTitle";
 
 export function ProfilePage({ user, onDeleted, onLogout, onAvatarUpdate, onAliasUpdate }) {
   const isMobile = useIsMobile();
@@ -193,7 +194,7 @@ export function ProfilePage({ user, onDeleted, onLogout, onAvatarUpdate, onAlias
         background:"linear-gradient(90deg,#88ff00,#aaffee,#88ff00)",
         backgroundSize:"300% 100%",opacity:0.4,animation:"sheen 2.5s var(--soft-steps) infinite",pointerEvents:"none"}} />
 
-      <div className="page-title">MY PROFILE</div>
+      <PageTitle text="MY PROFILE" />
 
       {/* ── Section 1: Account Info ── */}
       <div style={cardStyle}>

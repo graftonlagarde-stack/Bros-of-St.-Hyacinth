@@ -6,6 +6,7 @@ import { EXERCISES, EXERCISE_GROUPS, EXERCISE_MAP, bodyWeightAt, bodyWeightScrol
 import { formatDuration, normDate } from "../../lib/format";
 import { BodyWeightPanel, BodyWeightQuickEntry } from "./bodyWeight";
 import { BodyFatPanel } from "./BodyFatPanel";
+import PageTitle from "../../components/PageTitle";
 
 // ─── WORKOUT PAGE ─────────────────────────────────────────────────────────────
 export function WorkoutPage({ username, isNewUser }) {
@@ -263,7 +264,7 @@ export function WorkoutPage({ username, isNewUser }) {
   // ── Render ────────────────────────────────────────────────────────────────
   return (
     <div className="page">
-      <div className="page-title">WORKOUT <span className="accentText">TRACKER</span></div>
+      <PageTitle text="WORKOUT" accent="TRACKER" />
       <div className="page-sub">&ldquo;The Lord is my strength and my praise: and he is become my salvation.&rdquo; &mdash; Psalms 117:14</div>
 
       {isNewUser && (

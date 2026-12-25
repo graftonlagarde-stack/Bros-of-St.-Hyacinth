@@ -1,4 +1,5 @@
 import { PERMANENT_TRACKS } from "./tracks";
+import PageTitle from "../../components/PageTitle";
 
 // ─── AUDIO PAGE ───────────────────────────────────────────────────────────────
 export function AudioPage({ currentTrack, setCurrentTrack, isPlaying, setIsPlaying }) {
@@ -11,7 +12,7 @@ export function AudioPage({ currentTrack, setCurrentTrack, isPlaying, setIsPlayi
 
   return (
     <div className="page" style={{position:"relative"}}>
-      <div className="page-title">HOLY <span className="accentText">BIBLE</span></div>
+      <PageTitle text="HOLY" accent="BIBLE" />
       <div className="page-sub">&ldquo;Ignorance of Scripture is ignorance of Christ.&rdquo; &mdash; St. Jerome</div>
 
       <div className="bible-grid" style={{display:"grid", gridTemplateColumns:"1fr 1fr", gap:20}}>

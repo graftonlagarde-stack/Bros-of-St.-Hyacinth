@@ -40,14 +40,7 @@ export function RankCard({ username, exercise, myPr, communityPrs = [], needsBod
                  : "Best Duration";
 
   return (
-    <div style={{
-      background: "var(--gloss), linear-gradient(160deg,rgba(0,22,13,.55),rgba(0,12,7,.38) 50%,rgba(0,4,2,.45))",
-      border: "1px solid rgba(136,255,0,.28)", borderTop: "1px solid rgba(136,255,0,.30)",
-      borderLeft: "1px solid rgba(136,255,0,.18)",
-      boxShadow: "0 2px 0 rgba(136,255,0,0.10), 0 8px 24px rgba(0,0,0,0.6), 0 28px 64px rgba(0,0,0,0.5), inset 0 1px 0 rgba(136,255,0,0.15), inset 0 0 60px rgba(136,255,0,0.025)",
-      borderRadius: "var(--window)", padding: "26px 30px 24px", marginBottom: 24,
-      position: "relative", overflow: "hidden", animation: "rankGlow 4s var(--soft-steps) infinite",
-    }}>
+    <div className="rank-card"><div className="rank-inside">
       <div style={{ position:"absolute", top:0, left:0, width:28, height:28, borderTopLeftRadius:"calc(var(--window) - 1px)", borderTop:"2px solid var(--lime)", borderLeft:"2px solid var(--lime)" }} />
       <div style={{ position:"absolute", bottom:0, right:0, width:28, height:28, borderBottomRightRadius:"calc(var(--window) - 1px)", borderBottom:"2px solid var(--cyan)", borderRight:"2px solid var(--cyan)" }} />
       <div style={{ position:"absolute", top:0, left:0, right:0, height:1, background:"var(--energy-grad)", backgroundSize:"300% 300%", animation:"sheen 2s var(--soft-steps) infinite" }} />
@@ -110,6 +103,6 @@ export function RankCard({ username, exercise, myPr, communityPrs = [], needsBod
           </div>
         </div>
       )}
-    </div>
+    </div></div>
   );
 }

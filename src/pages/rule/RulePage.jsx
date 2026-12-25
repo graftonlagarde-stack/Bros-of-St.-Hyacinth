@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { API_BASE } from "../../lib/api";
 import { DEFAULT_SECTION_INDEX, RULE_DEFAULTS } from "./ruleDefaults";
+import PageTitle from "../../components/PageTitle";
 
 export function RulePage({ user }) {
   const isArchAdmin = user?.role === "arch_admin";
@@ -178,7 +179,7 @@ export function RulePage({ user }) {
   // ── Render ───────────────────────────────────────────────────────────────────
   return (
     <div className="page" style={{ position:"relative" }}>
-      <div className="page-title">RULE OF THE <span className="accentText">BROS</span></div>
+      <PageTitle text="RULE OF THE" accent="BROS" />
       <div className="page-sub">&ldquo;Idleness is the enemy of the soul.&rdquo; &mdash; St. Benedict</div>
 
       <input ref={fileInputRef} type="file" accept="image/*" style={{display:"none"}} onChange={insertImage} />

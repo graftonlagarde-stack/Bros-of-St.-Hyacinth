@@ -47,6 +47,8 @@ export function createScene(root) {
     el.style.cssText = "position:fixed;top:0;left:0;transform-origin:0 0;pointer-events:none;z-index:-1;display:none;opacity:0;transition:opacity 0.5s ease";
     el.className = needsCanvasForAlpha ? "actor live" : "actor";
     root.appendChild(el);
+    // (left on, the class would play the split again whenever he comes back)
+    el.addEventListener("animationend", (e) => { if (e.target === el) el.classList.remove("split"); });
     const a = (actors[name] = { el, name, showing: false, goneAt: 0, timer: 0, seen: null });
     a.impl = MAKERS[name]({ el, isMobile: () => isMobile, fullH: !!FULL_HEIGHT[name], name,
       scale: () => uiLayout().k,
@@ -89,7 +91,7 @@ export function createScene(root) {
     let live = false;
     for (const k in actors) {
       const a = actors[k];
-      if (!a.showing && a.goneAt && now - a.goneAt >= FADE_MS) { a.goneAt = 0; a.impl.stop(); a.el.style.display = "none"; }
+      if (!a.showing && a.goneAt && now - a.goneAt >= FADE_MS) { a.goneAt = 0; a.impl.stop(); a.el.style.display = "none"; a.el.classList.remove("split"); }
       if (a.showing || a.goneAt) live = true;
     }
     if (!live) return;
@@ -119,16 +121,23 @@ export function createScene(root) {
   };
   window.addEventListener("resize", onResize);
   // Pointing at the figure (he lies behind the page, so the pointer never really touches him)
-  let on = false; // is the pointer on him now
-  const split = (a) => { a.el.classList.remove("split"); void a.el.offsetWidth; a.el.classList.add("split"); };
+  // He answers a pointer that stops on him, not one passing by, and then rests a few seconds.
+  const DWELL_MS = 160, REST_MS = 4000;
+  const COVERS = ".card,.stat-tile,.rank-card,.page-title,.sidebar,.btn,button,input,select,.composer,.msg-bubble";
+  let on = false, dwell = 0, splitAt = -Infinity; // is the pointer on him now; when the colours last split
+  const split = (a) => {
+    splitAt = performance.now();
+    a.el.classList.remove("split"); void a.el.offsetWidth; a.el.classList.add("split");
+  };
   const onPoint = (e) => {
     if (isMobile || !current || e.pointerType === "touch") return;
     const a = actors[current], r = a.platform.el.getBoundingClientRect(), w = r.width * 0.36, x = r.left + r.width / 2;
-    const covered = e.target.closest?.(".card,.stat-tile,.sidebar,.btn,.composer,.msg-bubble");
+    const covered = e.target.closest?.(COVERS);
     const now = !covered && Math.abs(e.clientX - x) < w && e.clientY < r.bottom && e.clientY > r.bottom - (current === "workout" ? r.width * 0.5 : r.width * 1.7);
     if (now === on) return;
     on = now;
-    if (on) split(a);
+    clearTimeout(dwell);
+    if (on) dwell = setTimeout(() => { if (on && a.showing && a.name === current && performance.now() - splitAt > REST_MS) split(a); }, DWELL_MS);
   };
   window.addEventListener("pointermove", onPoint, { passive: true });
 
@@ -150,6 +159,7 @@ export function createScene(root) {
       if (mobile !== isMobile) { isMobile = mobile; for (const k in actors) size(actors[k]); }
       if (name === current) return;
       on = false;
+      clearTimeout(dwell);
       if (current) hide(actors[current]);
       current = name;
       if (!name) return;
@@ -164,9 +174,11 @@ export function createScene(root) {
         a.impl.start();
         a.timer = setTimeout(() => {
           a.el.style.opacity = "0.85";
-          if (!needsCanvasForAlpha) { split(a); return; }
-          // A live figure may still be loading the first time: split once he is really there
-          Promise.resolve(a.impl.prepare?.()).then(() => { if (a.showing && a.turn === turn) requestAnimationFrame(() => split(a)); });
+          // The colours split once, when he is loaded and has faded in far enough to be seen
+          const from = performance.now(), here = () => a.showing && a.turn === turn;
+          Promise.resolve(a.impl.prepare?.()).then(() => {
+            if (here()) a.timer = setTimeout(() => { if (here()) split(a); }, Math.max(120, 350 - (performance.now() - from)));
+          });
         }, 200);
         wake();
       }, 50));
@@ -174,6 +186,7 @@ export function createScene(root) {
     destroy() {
       over = true;
       clearTimeout(later);
+      clearTimeout(dwell);
       window.removeEventListener("resize", onResize);
       window.removeEventListener("pointermove", onPoint);
       cancelAnimationFrame(raf);
