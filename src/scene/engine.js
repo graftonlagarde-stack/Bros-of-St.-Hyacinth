@@ -121,8 +121,8 @@ export function createScene(root) {
   };
   window.addEventListener("resize", onResize);
   // Pointing at the figure (he lies behind the page, so the pointer never really touches him)
-  // He answers a pointer that stops on him, not one passing by, and then rests a few seconds.
-  const DWELL_MS = 160, REST_MS = 4000;
+  // A pointer only passing by, on its way elsewhere, doesn't count: it has to stay a moment.
+  const DWELL_MS = 80, REST_MS = 1000;
   const COVERS = ".card,.stat-tile,.rank-card,.page-title,.sidebar,.btn,button,input,select,.composer,.msg-bubble";
   let on = false, dwell = 0, splitAt = -Infinity; // is the pointer on him now; when the colours last split
   const split = (a) => {
@@ -174,11 +174,10 @@ export function createScene(root) {
         a.impl.start();
         a.timer = setTimeout(() => {
           a.el.style.opacity = "0.85";
-          // The colours split once, when he is loaded and has faded in far enough to be seen
-          const from = performance.now(), here = () => a.showing && a.turn === turn;
-          Promise.resolve(a.impl.prepare?.()).then(() => {
-            if (here()) a.timer = setTimeout(() => { if (here()) split(a); }, Math.max(120, 350 - (performance.now() - from)));
-          });
+          // The colours split as he fades in; the first time he may still be loading, so then
+          // once he is really there
+          const go = () => { if (a.showing && a.turn === turn) split(a); };
+          Promise.resolve(a.impl.prepare?.()).then(() => { needsCanvasForAlpha ? requestAnimationFrame(go) : go(); });
         }, 200);
         wake();
       }, 50));
