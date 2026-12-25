@@ -107,6 +107,19 @@ export function createScene(root) {
     for (const k in actors) size(actors[k]);
   };
   window.addEventListener("resize", onResize);
+  // Pointing at the figure (he lies behind the page, so the pointer never really touches him)
+  let on = false; // is the pointer on him now
+  const split = (a) => { a.el.classList.remove("split"); void a.el.offsetWidth; a.el.classList.add("split"); };
+  const onPoint = (e) => {
+    if (isMobile || !current || e.pointerType === "touch") return;
+    const a = actors[current], r = a.platform.el.getBoundingClientRect(), w = r.width * 0.36, x = r.left + r.width / 2;
+    const covered = e.target.closest?.(".card,.stat-tile,.sidebar,.btn,.composer,.msg-bubble");
+    const now = !covered && Math.abs(e.clientX - x) < w && e.clientY < r.bottom && e.clientY > r.bottom - (current === "workout" ? r.width * 0.5 : r.width * 1.7);
+    if (now === on) return;
+    on = now;
+    if (on) split(a);
+  };
+  window.addEventListener("pointermove", onPoint, { passive: true });
 
   // Once things are quiet, fetch the models and get the other pages' figures ready,
   // one at a time and only while the browser has nothing else to do.
@@ -125,6 +138,7 @@ export function createScene(root) {
     show(name, mobile) {
       if (mobile !== isMobile) { isMobile = mobile; for (const k in actors) size(actors[k]); }
       if (name === current) return;
+      on = false;
       if (current) hide(actors[current]);
       current = name;
       if (!name) return;
@@ -137,7 +151,7 @@ export function createScene(root) {
         a.goneAt = 0;
         a.el.style.display = "";
         a.impl.start();
-        a.timer = setTimeout(() => { a.el.style.opacity = "0.85"; }, 200);
+        a.timer = setTimeout(() => { a.el.style.opacity = "0.85"; split(a); }, 200);
         wake();
       }, 50));
     },
@@ -145,6 +159,7 @@ export function createScene(root) {
       over = true;
       clearTimeout(later);
       window.removeEventListener("resize", onResize);
+      window.removeEventListener("pointermove", onPoint);
       cancelAnimationFrame(raf);
       for (const k in actors) { clearTimeout(actors[k].timer); actors[k].showing = false; actors[k].impl.stop(); actors[k].impl.dispose?.(); actors[k].el.remove(); }
       current = null;
