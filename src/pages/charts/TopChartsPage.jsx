@@ -184,7 +184,7 @@ export function TopChartsPage({ username, currentUser, mobileScreen, onHasChapte
                       {i < 3 ? <span style={{fontFamily:"'Orbitron',sans-serif",fontWeight:900,fontSize:13,color:medalColors[i],textShadow:`0 0 8px ${medalColors[i]}99`,letterSpacing:1}}>{medalLabels[i]}</span> : <span style={{color:"var(--muted)",fontWeight:700,fontSize:13,fontFamily:"'Orbitron',sans-serif"}}>#{i+1}</span>}
                     </div>
                     {entry.avatarUrl
-                      ? <AvatarPhoto src={entry.avatarUrl} alt={entry.name} />
+                      ? <AvatarPhoto src={entry.avatarUrl} alt={entry.name} you={entry.isMe} />
                       : <AvatarInitials name={entry.name} bg={entry.isMe ? "var(--accent)" : "var(--surface)"} color={entry.isMe ? "#000" : "var(--text)"} />
                     }
                     <div style={{flex:1}}>
@@ -223,7 +223,7 @@ export function TopChartsPage({ username, currentUser, mobileScreen, onHasChapte
                     {top ? (
                       <div style={{display:"flex",alignItems:"center",gap:8}}>
                         {top.avatarUrl
-                          ? <AvatarPhoto src={top.avatarUrl} alt={top.name} />
+                          ? <AvatarPhoto src={top.avatarUrl} alt={top.name} you={top.isMe} />
                           : <AvatarInitials name={top.name} bg={top.isMe ? "var(--accent)" : "var(--surface)"} color={top.isMe ? "#000" : "var(--text)"} />
                         }
                         <span style={{fontWeight:600,color: top.isMe ? "var(--accent)" : "var(--text)"}}>{top.name}{top.isMe?" (You)":""}</span>
@@ -308,7 +308,7 @@ export function TopChartsPage({ username, currentUser, mobileScreen, onHasChapte
                           : <span style={{color:"var(--muted)",fontWeight:700,fontSize:13,fontFamily:"'Orbitron',sans-serif"}}>#{i+1}</span>}
                       </div>
                       {entry.avatarUrl
-                        ? <AvatarPhoto src={entry.avatarUrl} alt={entry.name} />
+                        ? <AvatarPhoto src={entry.avatarUrl} alt={entry.name} you={entry.isMe} />
                         : <AvatarInitials name={entry.name} bg={entry.isMe ? "var(--accent)" : "var(--surface)"} color={entry.isMe ? "#000" : "var(--text)"} />
                       }
                       <div style={{flex:1}}>
@@ -347,7 +347,7 @@ export function TopChartsPage({ username, currentUser, mobileScreen, onHasChapte
                       {top ? (
                         <div style={{display:"flex",alignItems:"center",gap:8}}>
                           {top.avatarUrl
-                            ? <AvatarPhoto src={top.avatarUrl} alt={top.name} />
+                            ? <AvatarPhoto src={top.avatarUrl} alt={top.name} you={top.isMe} />
                             : <AvatarInitials name={top.name} bg={top.isMe ? "var(--accent)" : "var(--surface)"} color={top.isMe ? "#000" : "var(--text)"} />
                           }
                           <span style={{fontWeight:600,color: top.isMe ? "var(--accent)" : "var(--text)"}}>{top.name}{top.isMe?" (You)":""}</span>

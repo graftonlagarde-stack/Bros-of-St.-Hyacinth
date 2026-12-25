@@ -203,7 +203,7 @@ export function ProfilePage({ user, onDeleted, onLogout, onAvatarUpdate, onAlias
         {sectionTitle("Account")}
         <div style={{display:"flex",alignItems:"center",gap:16,marginBottom:20}}>
           {user.avatarUrl
-            ? <AvatarPhoto src={user.avatarUrl} alt={user.displayName} size={52} />
+            ? <AvatarPhoto src={user.avatarUrl} alt={user.displayName} size={52} you />
             : <AvatarInitials name={user.displayName} size={52} bg="var(--accent)" color="#000" /> /* you, as in Top Charts */
           }
           <div>

@@ -45,7 +45,7 @@ export function createScene(root) {
     if (actors[name]) return actors[name];
     const el = document.createElement("div");
     el.style.cssText = "position:fixed;top:0;left:0;transform-origin:0 0;pointer-events:none;z-index:-1;display:none;opacity:0;transition:opacity 0.5s ease";
-    el.className = "actor";
+    el.className = needsCanvasForAlpha ? "actor live" : "actor";
     root.appendChild(el);
     const a = (actors[name] = { el, name, showing: false, goneAt: 0, timer: 0, seen: null });
     a.impl = MAKERS[name]({ el, isMobile: () => isMobile, fullH: !!FULL_HEIGHT[name], name,
@@ -162,7 +162,12 @@ export function createScene(root) {
         a.goneAt = 0;
         a.el.style.display = "";
         a.impl.start();
-        a.timer = setTimeout(() => { a.el.style.opacity = "0.85"; split(a); }, 200);
+        a.timer = setTimeout(() => {
+          a.el.style.opacity = "0.85";
+          if (!needsCanvasForAlpha) { split(a); return; }
+          // A live figure may still be loading the first time: split once he is really there
+          Promise.resolve(a.impl.prepare?.()).then(() => { if (a.showing && a.turn === turn) requestAnimationFrame(() => split(a)); });
+        }, 200);
         wake();
       }, 50));
     },

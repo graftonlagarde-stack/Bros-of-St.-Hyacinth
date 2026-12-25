@@ -3,17 +3,17 @@ import { initials } from "../lib/format";
 
 // ─── AVATAR PHOTO ──────────────────────────────────────────────────────────────
 // Single source of truth for the glossy sphere avatar effect.
-// Use everywhere a user photo appears.
-export function AvatarPhoto({ src, alt = "", size = 45, className = "sm" }) {
+// Use everywhere a user photo appears. `you` marks the member's own (lime ring or lime initials).
+export function AvatarPhoto({ src, alt = "", size = 45, className = "sm", you = false }) {
   // Load a small copy first (see avatarThumb); if that fails, the full-size picture;
   // if that fails too (e.g. file deleted), show initials instead of a broken icon.
   const [stage, setStage] = useState(0); // 0 = small copy, 1 = full size, 2 = failed
   useEffect(() => { setStage(0); }, [src]);
   const thumb = avatarThumb(src);
-  if (stage >= 2 || !src) return <AvatarInitials name={alt} size={size} />;
+  if (stage >= 2 || !src) return <AvatarInitials name={alt} size={size} {...(you ? { bg: "var(--accent)", color: "#000" } : {})} />;
   const imgSrc = stage === 0 ? thumb : src;
   return (
-    <div className={`avatar-photo ${className}`} style={{width:size,height:size,flexShrink:0,position:"relative"}}>
+    <div className={`avatar-photo ${className}${you ? " you" : ""}`} style={{width:size,height:size,flexShrink:0,position:"relative"}}>
       <img src={imgSrc} alt={alt} crossOrigin="anonymous" onError={() => setStage(imgSrc === src ? 2 : 1)} />
       <div style={{position:"absolute",inset:0,borderRadius:"50%",background:"radial-gradient(circle at 50% 50%,transparent 50%,rgba(0,0,0,0.4) 68%,rgba(0,0,0,0.85) 100%)",pointerEvents:"none"}} />
       <div style={{position:"absolute",inset:0,borderRadius:"50%",background:"linear-gradient(155deg,rgba(255,255,255,0.28) 0%,rgba(255,255,255,0.06) 25%,transparent 42%)",pointerEvents:"none"}} />

@@ -126,9 +126,12 @@ export const makeWireWorkout = (host) => stagedFigure(host, {
 function makeCross(host) {
   const renderer = makeRenderer(false);
   const el = renderer.domElement;
-  el.style.zIndex = 1;
+  // (in a holder of its own, so the colour split leaves its glow alone)
+  const holder = document.createElement("div");
+  holder.style.cssText = "position:absolute;inset:0;z-index:1";
   el.style.filter = "drop-shadow(0 0 10px rgba(180,220,255,0.88)) drop-shadow(0 0 3px rgba(255,255,255,0.75))";
-  host.el.appendChild(el);
+  holder.appendChild(el);
+  host.el.appendChild(holder);
 
   const cv = document.createElement("canvas");
   cv.width = cv.height = 128;
