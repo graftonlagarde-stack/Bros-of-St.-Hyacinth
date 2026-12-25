@@ -63,7 +63,7 @@ export function ParticipantAudio({ participant, audioLevels, totalRemotes }) {
   return <audio ref={audioRef} autoPlay playsInline style={{display:"none"}} />;
 }
 
-export function ParticipantBubble({ participant, size, isSpeaking, sphereOverlay, videoEls, pendingTracks, trackSetters, allUsers, audioLevels, totalRemotes }) {
+export function ParticipantBubble({ participant, size, isSpeaking, glass, videoEls, pendingTracks, trackSetters, allUsers, audioLevels, totalRemotes }) {
   const sid        = participant.session_id;
   const track      = participant.tracks?.video?.persistentTrack;
   const videoState = participant.tracks?.video?.state;
@@ -118,6 +118,14 @@ export function ParticipantBubble({ participant, size, isSpeaking, sphereOverlay
   const name      = participant.user_name || "Brother";
   const matched   = allUsers?.find(u => u.displayName === name);
   const avatarUrl = matched?.avatarUrl || null;
+
+  // Hand this caller to the glass, which draws them; without it the picture below shows as it is
+  const boxRef = useRef(null);
+  useEffect(() => {
+    if (!glass) return;
+    glass.set(sid, { box: boxRef.current, video: showVideo ? videoEls[sid] : null, photo: avatarUrl, letters: initials(name) });
+  }, [glass, sid, showVideo, avatarUrl, name, size]);
+  useEffect(() => () => glass?.remove(sid), [glass, sid]);
 
   // Reticle sizing — slightly outside the bubble
   const pad       = Math.max(4, size * 0.06);
@@ -210,12 +218,15 @@ export function ParticipantBubble({ participant, size, isSpeaking, sphereOverlay
         </svg>
         {/* Glow — its own layer so the call screen's edges don't cut it off. "fixed" with no
             top/left keeps it exactly where the bubble is (centred like it) while letting it
-            reach past the call area, so it fades out instead of stopping at the side panels. */}
-        <div aria-hidden="true" style={{position:"fixed",width:size,height:size,borderRadius:"50%",
-          boxShadow:glow,transition:"box-shadow 0.4s ease",pointerEvents:"none"}} />
+            reach past the call area, so it fades out instead of stopping at the side panels.
+            (The box around it holds the place: Safari forgets to centre it when a camera comes on.) */}
+        <div aria-hidden="true" style={{position:"absolute",left:pad,top:pad,width:size,height:size,pointerEvents:"none"}}>
+          <div style={{position:"fixed",width:size,height:size,borderRadius:"50%",
+            boxShadow:glow,transition:"box-shadow 0.4s ease"}} />
+        </div>
         {/* Bubble itself */}
-        <div style={{width:size,height:size,borderRadius:"50%",overflow:"hidden",position:"relative",
-          background:"var(--surface2)",flexShrink:0}}>
+        <div ref={boxRef} style={{width:size,height:size,borderRadius:"50%",overflow:"hidden",position:"relative",
+          background:"var(--surface2)",flexShrink:0,opacity:glass?0:1}}>
           <video ref={registerRef} autoPlay playsInline muted={false}
             style={{position:"absolute",inset:0,width:"100%",height:"100%",objectFit:"cover",
               display:showVideo?"block":"none"}} />
@@ -225,12 +236,12 @@ export function ParticipantBubble({ participant, size, isSpeaking, sphereOverlay
                 fontFamily:"'Orbitron',sans-serif",fontWeight:900,color:"var(--accent)",fontSize:size*0.28}}>
                 {initials(name)}
               </div>)}
-          {sphereOverlay}
+          <div className="glass-rim" />
         </div>
       </div>
       <div style={{fontSize:10,fontFamily:"'Orbitron',sans-serif",letterSpacing:1,
         color:"var(--accent)",transition:"color 0.3s ease",
-        textAlign:"center",maxWidth:size,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>
+        position:"relative",zIndex:2,textAlign:"center",maxWidth:size,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>
         {name.split(" ")[0].toUpperCase()}
       </div>
     </div>

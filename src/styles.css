@@ -1431,6 +1431,23 @@
     .msg-bubble img:hover { animation: splitPicture 0.55s steps(1, end); }
   }
 
+  /* ── CALLS: GLASS RIM ── drawn on, no bending: your own small picture, and everyone on a
+     device that cannot manage the real thing (pages/meet/glass.js) */
+  .glass-rim, .glass-rim::before { position: absolute; inset: 0; border-radius: 50%; pointer-events: none; }
+  .glass-rim { box-shadow: inset 0 0 0 1.5px rgba(240,255,225,0.8); }
+  .glass-rim::before {
+    content: '';
+    background: linear-gradient(rgba(140,255,13,0.7), rgba(26,255,190,0.55));
+    -webkit-mask-image: radial-gradient(closest-side, transparent 84%, #000 106%);
+    mask-image: radial-gradient(closest-side, transparent 84%, #000 106%);
+  }
+  .glass-rim::after {
+    content: ''; position: absolute; inset: 3%; border-radius: 50%; pointer-events: none;
+    background: conic-gradient(from 288deg, transparent, #fff 28deg, transparent 58deg);
+    -webkit-mask-image: radial-gradient(closest-side, transparent 93%, #000 95%, #000 98%, transparent);
+    mask-image: radial-gradient(closest-side, transparent 93%, #000 95%, #000 98%, transparent);
+  }
+
   /* ── PHONES: BALANCE ── */
   @media (max-width: 768px) {
     /* The figure. Menu open: moved in just enough for his whole ring to show. Page open: in

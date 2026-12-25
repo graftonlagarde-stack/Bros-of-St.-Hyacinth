@@ -1,8 +1,9 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import DailyIframe from "@daily-co/daily-js";
 import { useIsMobile } from "../../lib/hooks";
 import { initials } from "../../lib/format";
 import { CallButton, ParticipantAudio, ParticipantBubble } from "./call";
+import { createGlass } from "./glass";
 
 // ─── DAILY CALL SCREEN ─────────────────────────────────────────────────────────
 export function DailyCallScreen({ roomName, roomUrl, token, meeting, meetingId, currentUser, onLeave, allUsers }) {
@@ -20,6 +21,13 @@ export function DailyCallScreen({ roomName, roomUrl, token, meeting, meetingId, 
   const audioLevels   = useRef({}).current; // sid -> current amplitude 0..1
   const callRef       = useRef(null);
   const localVideoRef = useRef(null);
+  // The glass over the callers (see glass.js); null means ordinary videos with a drawn-on rim
+  const [glass, setGlass] = useState(null);
+  const glassRef = useCallback((canvas) => {
+    if (!canvas) { setGlass((g) => { g?.destroy(); return null; }); return; }
+    try { setGlass(createGlass(canvas, () => setGlass(null))); }
+    catch (e) { console.warn(e.message); }
+  }, []);
 
   useEffect(() => {
     let destroyed = false;
@@ -403,17 +411,6 @@ export function DailyCallScreen({ roomName, roomUrl, token, meeting, meetingId, 
     </div>
   );
 
-  const SPHERE_OVERLAY = <>
-    <div style={{position:"absolute",inset:0,borderRadius:"50%",background:"radial-gradient(circle at 50% 50%,transparent 50%,rgba(0,0,0,0.4) 68%,rgba(0,0,0,0.85) 100%)",pointerEvents:"none"}} />
-    <div style={{position:"absolute",inset:0,borderRadius:"50%",background:"linear-gradient(155deg,rgba(255,255,255,0.28) 0%,rgba(255,255,255,0.06) 25%,transparent 42%)",pointerEvents:"none"}} />
-    <div style={{position:"absolute",inset:0,borderRadius:"50%",boxShadow:"inset 0 1px 0 rgba(255,255,255,0.35),inset 1px 0 0 rgba(255,255,255,0.1)",pointerEvents:"none"}} />
-    <div style={{position:"absolute",inset:0,borderRadius:"50%",background:"conic-gradient(from 198deg at 34% 24%, rgba(255,255,255,0) 0deg, rgba(255,255,255,0.7) 22deg, rgba(255,255,255,0) 44deg, rgba(255,255,255,0) 360deg)",WebkitMaskImage:"radial-gradient(circle at 50% 50%,transparent 51%,black 57%,transparent 65%)",maskImage:"radial-gradient(circle at 50% 50%,transparent 51%,black 57%,transparent 65%)",pointerEvents:"none"}} />
-    <div style={{position:"absolute",inset:0,borderRadius:"50%",background:"radial-gradient(ellipse 40% 28% at 33% 22%,rgba(255,255,255,0.22) 0%,transparent 62%)",pointerEvents:"none"}} />
-    <div style={{position:"absolute",inset:0,borderRadius:"50%",background:"radial-gradient(ellipse 11% 8% at 31% 18%,rgba(255,255,255,1) 0%,transparent 100%)",pointerEvents:"none"}} />
-    <div style={{position:"absolute",inset:0,borderRadius:"50%",background:"radial-gradient(ellipse 6% 4% at 44% 29%,rgba(200,230,255,0.6) 0%,transparent 100%)",pointerEvents:"none"}} />
-    <div style={{position:"absolute",inset:0,borderRadius:"50%",background:"radial-gradient(ellipse 60% 18% at 50% 100%,rgba(0,0,0,0.38) 0%,transparent 65%)",pointerEvents:"none"}} />
-  </>;
-
   return (
     <div style={{
       position:"absolute", inset:0,
@@ -427,7 +424,8 @@ export function DailyCallScreen({ roomName, roomUrl, token, meeting, meetingId, 
       </div>
       {remotes.map(p => <ParticipantAudio key={p.session_id} participant={p} audioLevels={audioLevels} totalRemotes={remotes.length} />)}
       {/* Remote grid */}
-      <div style={{flex:1,position:"relative",overflow:"hidden",display:"flex",alignItems:"center",justifyContent:"center",paddingBottom:96}}>
+      <div style={{flex:1,position:"relative",overflow:"hidden",display:"flex",alignItems:"center",justifyContent:"center",paddingBottom:96,
+        isolation:"isolate" /* keeps the glass beneath the call buttons */}}>
         {remotes.length === 0 && joined && (
           <div style={{color:"var(--muted)",fontSize:13}}>Waiting for others to join…</div>
         )}
@@ -439,10 +437,13 @@ export function DailyCallScreen({ roomName, roomUrl, token, meeting, meetingId, 
               <div key={p.session_id} style={{position:"absolute",
                 left: (gridLayout.groupW||0)/2 + pos.x - gridLayout.D/2,
                 top:  (gridLayout.groupH||0)/2 + pos.y - gridLayout.D/2}}>
-                <ParticipantBubble participant={p} size={gridLayout.D} isSpeaking={activeSpeaker===p.session_id} sphereOverlay={SPHERE_OVERLAY} videoEls={videoEls} pendingTracks={pendingTracks} trackSetters={trackSetters} allUsers={allUsers} audioLevels={audioLevels} totalRemotes={remotes.length} />
+                <ParticipantBubble participant={p} size={gridLayout.D} isSpeaking={activeSpeaker===p.session_id} glass={glass} videoEls={videoEls} pendingTracks={pendingTracks} trackSetters={trackSetters} allUsers={allUsers} audioLevels={audioLevels} totalRemotes={remotes.length} />
               </div>
             );
           })}
+          {/* Reaches a little below the group: names stand above the bubbles and push them down */}
+          {remotes.length > 0 && <canvas ref={glassRef} aria-hidden="true" style={{position:"absolute",left:0,top:0,
+            width:"100%",height:`calc(100% + ${Math.ceil(gridLayout.D*0.12)+40}px)`,zIndex:1,pointerEvents:"none"}} />}
         </div>
       </div>
       {/* Local self-view pip */}
@@ -456,7 +457,7 @@ export function DailyCallScreen({ roomName, roomUrl, token, meeting, meetingId, 
             : <div style={{width:"100%",height:"100%",display:"flex",alignItems:"center",justifyContent:"center"}}>
                 <span style={{fontFamily:"'Orbitron',sans-serif",fontSize:14,color:"var(--accent)",fontWeight:900}}>{initials(currentUser.displayName)}</span>
               </div>}
-        {SPHERE_OVERLAY}
+        <div className="glass-rim" />
       </div>
       {/* Controls */}
       <div style={{position:"absolute",bottom:0,left:0,right:0,padding:"12px 24px 20px",display:"flex",alignItems:"center",justifyContent:"center",gap:16}}>
