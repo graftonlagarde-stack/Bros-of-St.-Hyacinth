@@ -190,7 +190,7 @@ export function RulePage({ user }) {
       )}
 
       {loaded && sectionIndex.map((sec, idx) => (
-        <div key={sec.id} className="card" style={{ overflow: editMode && isArchAdmin ? "visible" : "hidden" }}>
+        <div key={sec.id} className={editMode && isArchAdmin ? "card unclipped" : "card"} style={{ overflow: editMode && isArchAdmin ? "visible" : "hidden" }}>
 
           {/* Section header */}
           <div style={{ display:"flex", alignItems:"center", gap:8, marginBottom: editMode && isArchAdmin ? 4 : 16, flexWrap:"wrap" }}>

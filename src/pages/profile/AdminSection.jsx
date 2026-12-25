@@ -121,7 +121,7 @@ export function AdminSection({ currentUser, cardStyle, sectionTitle }) {
   };
 
   return (
-    <div className="glass-window gold" style={cardStyle}>
+    <div style={{...cardStyle, borderColor:"rgba(255,204,0,0.2)"}}>
       <div style={{position:"absolute",top:0,left:0,right:0,height:1,
         background:"linear-gradient(90deg,#ffcc00,#88ff00,#ffcc00)",backgroundSize:"300% 100%",
         opacity:0.7,animation:"sheen 2.5s var(--soft-steps) infinite"}} />
@@ -162,7 +162,8 @@ export function AdminSection({ currentUser, cardStyle, sectionTitle }) {
           background:"rgba(0,0,0,0.6)",backdropFilter:"blur(2px)",
           display:"flex",alignItems:"center",justifyContent:"center",
         }} onClick={() => setConfirm(null)}>
-          <div className="glass-window solid red" style={{width:340,maxWidth:"92vw",boxSizing:"border-box",padding:28}}
+          <div style={{width:340,background:"linear-gradient(155deg,rgba(0,14,8,0.99),rgba(0,5,3,1))",
+            border:"1px solid rgba(255,68,85,0.3)",borderRadius:"var(--window)",padding:28}}
             onClick={e => e.stopPropagation()}>
             <div style={{color:"#ff4455",fontSize:12,fontWeight:700,marginBottom:10,
               fontFamily:"'Orbitron',sans-serif",letterSpacing:1,textTransform:"uppercase"}}>

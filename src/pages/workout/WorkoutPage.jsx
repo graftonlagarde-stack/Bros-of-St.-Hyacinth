@@ -267,7 +267,7 @@ export function WorkoutPage({ username, isNewUser }) {
       <div className="page-sub">&ldquo;The Lord is my strength and my praise: and he is become my salvation.&rdquo; &mdash; Psalms 117:14</div>
 
       {isNewUser && (
-        <div className="card amber">
+        <div className="card" style={{ borderColor:"rgba(255,136,0,0.3)", marginBottom:16 }}>
           <div style={{ fontFamily:"'Orbitron',sans-serif", fontSize:12, letterSpacing:1, color:"#ff8800", fontWeight:700, marginBottom:4 }}>
             ACCOUNT PENDING APPROVAL
           </div>

@@ -166,7 +166,12 @@ export function ProfilePage({ user, onDeleted, onLogout, onAvatarUpdate, onAlias
   };
 
   // ── Shared card style ────────────────────────────────────────────────────────
-  const cardStyle = { padding: isMobile ? "20px 16px" : 28, marginBottom:16 };
+  const cardStyle = {
+    background:"var(--gloss), linear-gradient(155deg,rgba(0,14,8,0.95),rgba(0,5,3,1))",
+    boxShadow:"var(--glass-light)",
+    border:"1px solid rgba(136,255,0,0.2)", borderRadius:"var(--window)", padding: isMobile ? "20px 16px" : 28,
+    position:"relative", overflow:"hidden", marginBottom:16,
+  };
   const sectionTitle = (text) => (
     <div style={{fontFamily:"'Orbitron',sans-serif",fontSize:11,fontWeight:900,letterSpacing:3,
       color:"rgba(136,255,0,0.7)",textTransform:"uppercase",marginBottom:16}}>
@@ -191,7 +196,10 @@ export function ProfilePage({ user, onDeleted, onLogout, onAvatarUpdate, onAlias
       <div className="page-title">MY PROFILE</div>
 
       {/* ── Section 1: Account Info ── */}
-      <div className="glass-window" style={cardStyle}>
+      <div style={cardStyle}>
+        <div style={{position:"absolute",top:0,left:0,right:0,height:1,
+          background:"linear-gradient(90deg,#88ff00,#aaff44)",backgroundSize:"300% 100%",
+          opacity:0.5,animation:"sheen 2.5s var(--soft-steps) infinite"}} />
         {sectionTitle("Account")}
         <div style={{display:"flex",alignItems:"center",gap:16,marginBottom:20}}>
           {user.avatarUrl
@@ -254,7 +262,10 @@ export function ProfilePage({ user, onDeleted, onLogout, onAvatarUpdate, onAlias
       </div>
 
       {/* ── Section 2: Chapter ── */}
-      <div className="glass-window" style={cardStyle}>
+      <div style={cardStyle}>
+        <div style={{position:"absolute",top:0,left:0,right:0,height:1,
+          background:"linear-gradient(90deg,#00ffcc,#88ff00)",backgroundSize:"300% 100%",
+          opacity:0.4,animation:"sheen 3s var(--soft-steps) infinite"}} />
         {sectionTitle("Chapter")}
         {chapterMsg && (
           <div style={{background:"rgba(136,255,0,0.07)",border:"1px solid rgba(136,255,0,0.2)",
@@ -389,7 +400,10 @@ export function ProfilePage({ user, onDeleted, onLogout, onAvatarUpdate, onAlias
 
       {/* ── Section 4: Arch-Admin Chapter Management ── */}
       {isArchAdmin && (
-        <div className="glass-window" style={cardStyle}>
+        <div style={cardStyle}>
+          <div style={{position:"absolute",top:0,left:0,right:0,height:1,
+            background:"linear-gradient(90deg,#ffaa00,#ff6600)",backgroundSize:"300% 100%",
+            opacity:0.5,animation:"sheen 2s var(--soft-steps) infinite"}} />
           {sectionTitle("Arch-Admin: Chapter Management")}
 
           {/* Create chapter */}

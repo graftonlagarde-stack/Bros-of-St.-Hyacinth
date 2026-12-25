@@ -16,7 +16,7 @@ export function AudioPage({ currentTrack, setCurrentTrack, isPlaying, setIsPlayi
 
       <div className="bible-grid" style={{display:"grid", gridTemplateColumns:"1fr 1fr", gap:20}}>
 
-        <div className="card">
+        <div className="card" style={{background:"linear-gradient(160deg,rgba(0,22,13,0.55) 0%,rgba(0,7,4,0.35) 50%,rgba(0,3,2,0.42) 100%)"}}>
           <div style={{marginBottom:12}}>
             <div className="card-title" style={{marginBottom:0}}>Old Testament</div>
           </div>
@@ -46,7 +46,7 @@ export function AudioPage({ currentTrack, setCurrentTrack, isPlaying, setIsPlayi
           })}
         </div>
 
-        <div className="card">
+        <div className="card" style={{background:"linear-gradient(160deg,rgba(0,22,13,0.55) 0%,rgba(0,7,4,0.35) 50%,rgba(0,3,2,0.42) 100%)"}}>
           <div style={{marginBottom:12}}>
             <div className="card-title" style={{marginBottom:0}}>New Testament</div>
           </div>
