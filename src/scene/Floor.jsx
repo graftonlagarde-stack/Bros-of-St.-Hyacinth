@@ -9,7 +9,7 @@ import { uiLayout } from "../lib/ui";
 const EYE = 600;                 // distance from the eye to the screen
 const LIME = "136,255,0";
 const LOOK = {
-  computer: { tilt: 82, tile: 60, line: 1, soft: 1.35, secondsAcross: 3.6, gapTile: 80 },
+  computer: { tilt: 82, tile: 80, line: 1, soft: 1.35, secondsAcross: 3.6, gapTile: 80 },
   phone:    { tilt: 88, tile: 20, line: 0.5, soft: 2.3, secondsAcross: 14, gapTile: 20 },
 };
 const LAYERS = [1, 0.7, 0.45, 0.22]; // a soft-edged line is four, one inside the other
