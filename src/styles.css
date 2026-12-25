@@ -652,10 +652,11 @@
     -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text;
     animation: titleSplit 0.55s steps(1, end) 0.15s;
   }
-  /* The glow: the same words, themselves unseen, on a layer that is drawn once (see PageTitle.jsx) */
+  /* The glow: the same words, hidden under the real ones, on a layer that is drawn once (see
+     PageTitle.jsx). A filter, not text-shadow: Safari leaves out the shadow of unseen text. */
   .page-title::before {
-    content: attr(data-title); position: absolute; inset: 0; color: transparent; pointer-events: none;
-    text-shadow: 0 0 40px rgba(136,255,0,0.7), 0 0 120px rgba(136,255,0,0.2), 0 0 126px rgba(136,255,0,0.14);
+    content: attr(data-title); position: absolute; inset: 0; color: #305a00; pointer-events: none; /* as dark as the glow, or the letters look bolder */
+    filter: drop-shadow(0 0 20px rgba(136,255,0,0.7)) drop-shadow(0 0 60px rgba(136,255,0,0.2));
     will-change: transform;
   }
   /* The title's colours slip apart and snap back: when a page opens, and under the pointer */
