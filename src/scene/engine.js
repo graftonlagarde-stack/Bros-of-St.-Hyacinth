@@ -120,26 +120,8 @@ export function createScene(root) {
     for (const k in actors) size(actors[k]);
   };
   window.addEventListener("resize", onResize);
-  // Pointing at the figure (he lies behind the page, so the pointer never really touches him)
-  // A pointer only passing by, on its way elsewhere, doesn't count: it has to stay a moment.
-  const DWELL_MS = 80, REST_MS = 1000;
-  const COVERS = ".card,.stat-tile,.rank-card,.page-title,.sidebar,.btn,button,input,select,.composer,.msg-bubble";
-  let on = false, dwell = 0, splitAt = -Infinity; // is the pointer on him now; when the colours last split
-  const split = (a) => {
-    splitAt = performance.now();
-    a.el.classList.remove("split"); void a.el.offsetWidth; a.el.classList.add("split");
-  };
-  const onPoint = (e) => {
-    if (isMobile || !current || e.pointerType === "touch") return;
-    const a = actors[current], r = a.platform.el.getBoundingClientRect(), w = r.width * 0.36, x = r.left + r.width / 2;
-    const covered = e.target.closest?.(COVERS);
-    const now = !covered && Math.abs(e.clientX - x) < w && e.clientY < r.bottom && e.clientY > r.bottom - (current === "workout" ? r.width * 0.5 : r.width * 1.7);
-    if (now === on) return;
-    on = now;
-    clearTimeout(dwell);
-    if (on) dwell = setTimeout(() => { if (on && a.showing && a.name === current && performance.now() - splitAt > REST_MS) split(a); }, DWELL_MS);
-  };
-  window.addEventListener("pointermove", onPoint, { passive: true });
+  // The colours split once each time his page opens, and at no other time
+  const split = (a) => { a.el.classList.remove("split"); void a.el.offsetWidth; a.el.classList.add("split"); };
 
   // Once things are quiet, fetch the models and get the other pages' figures ready,
   // one at a time and only while the browser has nothing else to do.
@@ -158,8 +140,6 @@ export function createScene(root) {
     show(name, mobile) {
       if (mobile !== isMobile) { isMobile = mobile; for (const k in actors) size(actors[k]); }
       if (name === current) return;
-      on = false;
-      clearTimeout(dwell);
       if (current) hide(actors[current]);
       current = name;
       if (!name) return;
@@ -185,9 +165,7 @@ export function createScene(root) {
     destroy() {
       over = true;
       clearTimeout(later);
-      clearTimeout(dwell);
       window.removeEventListener("resize", onResize);
-      window.removeEventListener("pointermove", onPoint);
       cancelAnimationFrame(raf);
       for (const k in actors) { clearTimeout(actors[k].timer); actors[k].showing = false; actors[k].impl.stop(); actors[k].impl.dispose?.(); actors[k].el.remove(); }
       current = null;

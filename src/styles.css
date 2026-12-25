@@ -1431,7 +1431,7 @@
 
 
   /* ── COLOUR SPLIT ── lime to the left, electric blue to the right, about half a second.
-     Under the pointer; and on the figure when his page opens (scene/engine.js) */
+     On words and pictures under the pointer; on the figure only as his page opens (scene/engine.js) */
   :root { --split-a: rgba(136,255,0,0.95); --split-b: rgba(0,170,255,0.95); }
   @keyframes splitText {
     0%       { text-shadow: 0 0 0 transparent; }
