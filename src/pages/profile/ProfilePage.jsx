@@ -1,8 +1,7 @@
 import { useEffect, useState } from "react";
 import { useIsMobile, usePolling } from "../../lib/hooks";
 import { API_BASE, api } from "../../lib/api";
-import { initials } from "../../lib/format";
-import { AvatarPhoto } from "../../components/Avatar";
+import { AvatarInitials, AvatarPhoto } from "../../components/Avatar";
 import { AvatarUpload } from "./AvatarUpload";
 import { ChatAliasSection } from "./ChatAliasSection";
 import { AdminSection } from "./AdminSection";
@@ -205,7 +204,7 @@ export function ProfilePage({ user, onDeleted, onLogout, onAvatarUpdate, onAlias
         <div style={{display:"flex",alignItems:"center",gap:16,marginBottom:20}}>
           {user.avatarUrl
             ? <AvatarPhoto src={user.avatarUrl} alt={user.displayName} size={52} />
-            : <div className="avatar" style={{width:52,height:52,fontSize:18}}>{initials(user.displayName)}</div>
+            : <AvatarInitials name={user.displayName} size={52} bg="var(--accent)" color="#000" /> /* you, as in Top Charts */
           }
           <div>
             <div style={{fontWeight:700,fontSize:16,marginBottom:2}}>{user.displayName}</div>

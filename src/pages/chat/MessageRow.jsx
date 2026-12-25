@@ -1,6 +1,5 @@
 import { memo, useRef } from "react";
 import { AvatarPhoto } from "../../components/Avatar";
-import { initials } from "../../lib/format";
 import { FullPicker, QuickBar } from "./EmojiPickers";
 import { LinkPreview, extractUrls } from "./LinkPreview";
 import { VideoPlayer } from "./media";
@@ -31,16 +30,7 @@ export const MessageRow = memo(function MessageRow({
       {!isMe && (
         <div style={{ width:48, flexShrink:0 }}>
           {isLastInGroup && (
-            msg.avatarUrl
-              ? <AvatarPhoto src={msg.avatarUrl} alt={msg.author} />
-              : <div className="avatar sm" style={{ background:"linear-gradient(135deg,#001a10,#002e1a)", color:"#88ff00" }}>
-                  {initials(msg.author)}
-                  <div style={{position:"absolute",inset:0,borderRadius:"50%",background:"conic-gradient(from 198deg at 34% 24%, rgba(255,255,255,0) 0deg, rgba(255,255,255,0.7) 22deg, rgba(255,255,255,0) 44deg, rgba(255,255,255,0) 360deg)",WebkitMaskImage:"radial-gradient(circle at 50% 50%,transparent 51%,black 57%,transparent 65%)",maskImage:"radial-gradient(circle at 50% 50%,transparent 51%,black 57%,transparent 65%)",pointerEvents:"none",zIndex:3}} />
-                  <div style={{position:"absolute",inset:0,borderRadius:"50%",background:"radial-gradient(ellipse 40% 28% at 33% 22%,rgba(255,255,255,0.22) 0%,transparent 62%)",pointerEvents:"none",zIndex:3}} />
-                  <div style={{position:"absolute",inset:0,borderRadius:"50%",background:"radial-gradient(ellipse 11% 8% at 31% 18%,rgba(255,255,255,1) 0%,transparent 100%)",pointerEvents:"none",zIndex:3}} />
-                  <div style={{position:"absolute",inset:0,borderRadius:"50%",background:"radial-gradient(ellipse 6% 4% at 44% 29%,rgba(200,230,255,0.6) 0%,transparent 100%)",pointerEvents:"none",zIndex:3}} />
-                  <div style={{position:"absolute",inset:0,borderRadius:"50%",background:"radial-gradient(ellipse 60% 18% at 50% 100%,rgba(0,0,0,0.38) 0%,transparent 65%)",pointerEvents:"none",zIndex:3}} />
-                </div>
+            <AvatarPhoto src={msg.avatarUrl} alt={msg.author} />
           )}
         </div>
       )}

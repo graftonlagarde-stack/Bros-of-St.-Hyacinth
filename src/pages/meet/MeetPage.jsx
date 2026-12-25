@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { useIsMobile, usePolling } from "../../lib/hooks";
 import { api } from "../../lib/api";
-import { initials } from "../../lib/format";
+import { AvatarPhoto } from "../../components/Avatar";
 import { UsDateTimeInput } from "./UsDateTimeInput";
 import { DailyCallScreen } from "./DailyCallScreen";
 
@@ -191,7 +191,7 @@ export function MeetPage({ currentUser, onCallActive }) {
               <div key={u.id} onClick={() => setSelectedIds(prev => { const n = new Set(prev); n.has(u.id) ? n.delete(u.id) : n.add(u.id); return n; })}
                 style={{display:"flex",alignItems:"center",gap:10,padding:"8px 4px",cursor:"pointer",borderBottom:"1px solid rgba(136,255,0,0.05)"}}>
                 <div style={{width:18,height:18,borderRadius:3,border:"1px solid var(--border)",background:selectedIds.has(u.id)?"var(--accent)":"transparent",flexShrink:0}} />
-                <div className="avatar sm" style={{width:28,height:28,fontSize:9}}>{initials(u.displayName)}</div>
+                <AvatarPhoto src={u.avatarUrl} alt={u.displayName} size={28} />
                 <span style={{fontSize:14}}>{u.displayName}</span>
               </div>
             ))}

@@ -15,9 +15,6 @@ export function ChatAliasSection({ user, onUpdate }) {
   const previewName   = aliasName.trim() || user.displayName;
   // Matches the global chat: with an alias name, never the real photo
   const previewAvatar = aliasAvatarUrl || (aliasName.trim() ? null : user.avatarUrl);
-  const previewInitials = aliasName.trim()
-    ? aliasName.trim().slice(0, 2).toUpperCase()
-    : (user.displayName || "").slice(0, 2).toUpperCase();
 
   const saveName = async () => {
     setSaving(true); setError(""); setSaved(false);
@@ -45,12 +42,7 @@ export function ChatAliasSection({ user, onUpdate }) {
       <div style={label}>PREVIEW</div>
       <div style={{display:"flex",alignItems:"center",gap:10,padding:"10px 14px",
         background:"var(--surface2)",borderRadius:8,marginBottom:18,border:"1px solid var(--border)"}}>
-        {previewAvatar
-          ? <AvatarPhoto src={previewAvatar} alt={previewName} size={36} />
-          : <div className="avatar sm" style={{width:36,height:36,fontSize:12,flexShrink:0}}>
-              {previewInitials}
-            </div>
-        }
+        <AvatarPhoto src={previewAvatar} alt={previewName} size={36} />
         <div style={{fontWeight:600,fontSize:13}}>{previewName}</div>
       </div>
 

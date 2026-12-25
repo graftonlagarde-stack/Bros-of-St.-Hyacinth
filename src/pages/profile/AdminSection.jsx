@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { api } from "../../lib/api";
-import { initials } from "../../lib/format";
+import { AvatarInitials } from "../../components/Avatar";
 
 // ─── ADMIN SECTION ────────────────────────────────────────────────────────────
 export function AdminSection({ currentUser, cardStyle, sectionTitle }) {
@@ -75,13 +75,11 @@ export function AdminSection({ currentUser, cardStyle, sectionTitle }) {
         background: isMe ? "rgba(136,255,0,0.03)" : "transparent",
         flexWrap:"wrap",
       }}>
-        <div className="avatar sm" style={{
-          flexShrink:0,
-          background: u.role === "arch_admin" ? "linear-gradient(135deg,#332200,#664400)"
-                    : u.role === "admin"      ? "linear-gradient(135deg,#003322,#006644)"
-                    : "linear-gradient(135deg,#001a10,#002e1a)",
-          color: badge.color,
-        }}>{initials(u.displayName)}</div>
+        {/* The same glass as everywhere else; here the colour tells the role */}
+        <AvatarInitials name={u.displayName} color={badge.color}
+          bg={u.role === "arch_admin" ? "linear-gradient(135deg,#332200,#664400)"
+            : u.role === "admin"      ? "linear-gradient(135deg,#003322,#006644)"
+            : "linear-gradient(135deg,#001a10,#002e1a)"} />
         <div style={{flex:"1 1 160px", minWidth:160}}>
           <div style={{display:"flex", alignItems:"center", gap:8}}>
             <span style={{fontWeight:700, fontSize:13}}>{u.displayName}</span>

@@ -224,7 +224,7 @@ export function TopChartsPage({ username, currentUser, mobileScreen, onHasChapte
                       <div style={{display:"flex",alignItems:"center",gap:8}}>
                         {top.avatarUrl
                           ? <AvatarPhoto src={top.avatarUrl} alt={top.name} />
-                          : <AvatarInitials name={top.name} bg={top.isMe ? "var(--accent)" : "var(--surface2)"} color={top.isMe ? "#000" : "var(--text)"} />
+                          : <AvatarInitials name={top.name} bg={top.isMe ? "var(--accent)" : "var(--surface)"} color={top.isMe ? "#000" : "var(--text)"} />
                         }
                         <span style={{fontWeight:600,color: top.isMe ? "var(--accent)" : "var(--text)"}}>{top.name}{top.isMe?" (You)":""}</span>
                       </div>
@@ -348,7 +348,7 @@ export function TopChartsPage({ username, currentUser, mobileScreen, onHasChapte
                         <div style={{display:"flex",alignItems:"center",gap:8}}>
                           {top.avatarUrl
                             ? <AvatarPhoto src={top.avatarUrl} alt={top.name} />
-                            : <AvatarInitials name={top.name} bg={top.isMe ? "var(--accent)" : "var(--surface2)"} color={top.isMe ? "#000" : "var(--text)"} />
+                            : <AvatarInitials name={top.name} bg={top.isMe ? "var(--accent)" : "var(--surface)"} color={top.isMe ? "#000" : "var(--text)"} />
                           }
                           <span style={{fontWeight:600,color: top.isMe ? "var(--accent)" : "var(--text)"}}>{top.name}{top.isMe?" (You)":""}</span>
                         </div>
