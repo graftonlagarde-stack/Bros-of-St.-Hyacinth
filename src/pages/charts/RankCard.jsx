@@ -51,7 +51,7 @@ export function RankCard({ username, exercise, myPr, communityPrs = [], needsBod
       <div style={{ position:"absolute", top:0, left:0, width:18, height:18, borderTop:"2px solid var(--lime)", borderLeft:"2px solid var(--lime)" }} />
       <div style={{ position:"absolute", bottom:0, right:0, width:18, height:18, borderBottom:"2px solid var(--cyan)", borderRight:"2px solid var(--cyan)" }} />
       <div style={{ position:"absolute", top:0, left:0, right:0, height:1, background:"var(--energy-grad)", backgroundSize:"300% 300%", animation:"sheen 2s var(--soft-steps) infinite" }} />
-      <div style={{ display:"flex", alignItems:"center", justifyContent:"space-between", marginBottom:22 }}>
+      <div className="rank-head" style={{ display:"flex", alignItems:"center", justifyContent:"space-between", marginBottom:22 }}>
         <div style={{ fontFamily:"'Orbitron',sans-serif", fontWeight:700, fontSize:11, letterSpacing:2, textTransform:"uppercase", color:"var(--accent)", display:"flex", alignItems:"center", gap:8 }}>
           <span style={{ color:"var(--lime)" }}>◆</span> Your Rank
         </div>

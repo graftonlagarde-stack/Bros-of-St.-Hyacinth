@@ -1406,6 +1406,40 @@
   }
 
 
+  /* ── PHONES: BALANCE ── */
+  @media (max-width: 768px) {
+    /* The figure. Menu open: moved in just enough for his whole ring to show. Page open: in
+       line with the floor's vanishing point, dimmed so the page reads easily over him.
+       (Distances from scene/engine.js; the Bible page keeps its own arrangement.) */
+    .actor {
+      transform: translateX(var(--in, 0px));
+      transition: opacity 0.5s ease, transform 0.45s cubic-bezier(0.4,0,0.2,1) !important;
+    }
+    .main.nav-closed ~ [data-scene] .actor { transform: translateX(var(--mid, 0px)); }
+    .actor > * { transition: opacity 0.4s ease; }
+    .main.nav-closed ~ [data-scene] .actor > * { opacity: 0.66; }
+
+    /* The orb, page open: a slim crescent in the margin, clear of the words. The part that
+       can be tapped reaches further than the part that shows. */
+    .sidebar.nav-collapsed .xbox-orb-wrap { transform: scale(0.6) !important; left: -122px !important; }
+    .sidebar.nav-collapsed .xbox-orb-wrap::after { content: ''; position: absolute; top: 45px; bottom: 45px; right: -45px; width: 70px; }
+
+    /* Chat: the Global / chapter switch has a strip of its own; messages fade out before it */
+    .chat-mobile-root .tab-pill { left: 50%; right: auto; transform: translateX(-50%); }
+    .chat-mobile-root .tab-pill ~ div .chat-mobile-messages {
+      -webkit-mask-image: linear-gradient(180deg, transparent 44px, #000 76px);
+      mask-image: linear-gradient(180deg, transparent 44px, #000 76px);
+    }
+
+    .page-sub { text-wrap: balance; }
+    .page > .btn-primary { justify-content: center; }
+    .stat-tile { padding: 14px 6px 12px !important; text-align: center; }
+    .stat-label { font-size: 8.5px !important; letter-spacing: 0.6px !important; white-space: nowrap; }
+    .rank-head > div { white-space: nowrap; }
+    .rank-head > div:last-child { font-size: 8.5px !important; letter-spacing: 0.5px !important; padding: 3px 7px !important; }
+    ::-webkit-scrollbar { display: none; }
+  }
+
   /* ── ONBOARDING ── */
   .onboard-wrap {
     min-height: 100vh; display: flex; align-items: flex-end; justify-content: center;

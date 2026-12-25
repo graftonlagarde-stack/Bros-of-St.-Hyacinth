@@ -19,13 +19,16 @@ export function makePlatform(el, name) {
   root.className = "platform";
   root.innerHTML = `<div class="platform-glow"></div><div>${STILL}</div><div class="platform-turn">${TURNING}</div>`;
   el.appendChild(root);
-  return {
+  const api = {
+    el: root, box: null,
     layout(size, mobile) {
       const foot = project(FEET.x, FEET.y, 0, size, mobile), head = project(FEET.x, FEET.y + 425, 0, size, mobile);
       const r = (foot.top - head.top) * 0.36 * (SPREAD[name] || 1); // the drawing is a quarter wider than its ring
       root.style.cssText = `left:${foot.left - r}px;top:${foot.top - r}px;width:${2 * r}px;height:${2 * r}px;transform:scaleY(${TILT})`;
+      api.box = { left: foot.left - r * 0.9, right: foot.left + r * 0.9 };
     },
   };
+  return api;
 }
 
 // Mirror a picture of a figure at the line where he touches the floor (Chrome, Safari, Edge)
