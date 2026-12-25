@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import { api } from "../../lib/api";
 import { AvatarInitials } from "../../components/Avatar";
 
@@ -7,7 +8,7 @@ export function AdminSection({ currentUser, cardStyle, sectionTitle }) {
   const [users, setUsers]     = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError]     = useState("");
-  const [confirm, setConfirm] = useState(null);
+  const [confirm, setConfirm] = useState(null); // { userId, name, busy, error }
   const isArchAdmin = currentUser.role === "arch_admin";
 
   const load = () => {
@@ -21,11 +22,12 @@ export function AdminSection({ currentUser, cardStyle, sectionTitle }) {
   useEffect(() => { load(); }, []);
 
   const handleDelete = async (userId) => {
+    setConfirm(c => c && { ...c, busy: true, error: "" });
     try {
       await api.adminDeleteUser(userId);
       setUsers(prev => prev.filter(u => u.id !== userId));
       setConfirm(null);
-    } catch (err) { setError(err.message); }
+    } catch (err) { setConfirm(c => c && { ...c, busy: false, error: err.message }); }
   };
 
   const handleSetRole = async (userId, role) => {
@@ -156,13 +158,15 @@ export function AdminSection({ currentUser, cardStyle, sectionTitle }) {
           })()}
         </>
       )}
-      {confirm && (
+      {/* Put straight onto the page body: on phones the page slides aside for the menu, which
+          would otherwise hold this box at the top of the page instead of on the screen */}
+      {confirm && createPortal(
         <div style={{
           position:"fixed",inset:0,zIndex:1002,
           background:"rgba(0,0,0,0.6)",backdropFilter:"blur(2px)",
           display:"flex",alignItems:"center",justifyContent:"center",
         }} onClick={() => setConfirm(null)}>
-          <div style={{width:340,background:"linear-gradient(155deg,rgba(0,14,8,0.99),rgba(0,5,3,1))",
+          <div style={{width:340,maxWidth:"calc(100vw - 32px)",boxSizing:"border-box",zoom:"var(--ui, 1)",background:"linear-gradient(155deg,rgba(0,14,8,0.99),rgba(0,5,3,1))",
             border:"1px solid rgba(255,68,85,0.3)",borderRadius:"var(--window)",padding:28}}
             onClick={e => e.stopPropagation()}>
             <div style={{color:"#ff4455",fontSize:12,fontWeight:700,marginBottom:10,
@@ -172,15 +176,16 @@ export function AdminSection({ currentUser, cardStyle, sectionTitle }) {
             <div style={{color:"var(--text)",fontSize:13,marginBottom:20}}>
               Delete <strong>{confirm.name}</strong>? This will permanently remove their account, all lift logs, and all chat messages.
             </div>
+            {confirm.error && <div style={{color:"#ff4455",fontSize:12,marginBottom:14,fontWeight:600}}>{confirm.error}</div>}
             <div style={{display:"flex",gap:8}}>
               <button className="btn btn-ghost" style={{flex:1,justifyContent:"center",fontSize:10}}
                 onClick={() => setConfirm(null)}>CANCEL</button>
-              <button className="btn" style={{flex:1,justifyContent:"center",fontSize:10,
+              <button className="btn" disabled={confirm.busy} style={{flex:1,justifyContent:"center",fontSize:10,
                 color:"#ff4455",borderColor:"rgba(255,68,85,0.4)"}}
-                onClick={() => handleDelete(confirm.userId)}>CONFIRM DELETE</button>
+                onClick={() => handleDelete(confirm.userId)}>{confirm.busy ? "DELETING…" : "CONFIRM DELETE"}</button>
             </div>
           </div>
-        </div>
+        </div>, document.body
       )}
     </div>
   );
