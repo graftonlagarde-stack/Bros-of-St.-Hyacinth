@@ -1479,7 +1479,7 @@
     .card:hover .card-title { animation: splitText 0.55s steps(1, end) forwards; color: #eaffd8; }
     .track-row:hover, .btn:not(:disabled):hover { animation: splitText 0.55s steps(1, end) forwards; }
     .stat-tile:hover .stat-num { animation: splitNumber 0.55s steps(1, end); }
-    .msg-bubble img:hover { animation: splitPicture 0.55s steps(1, end); }
+    .msg-bubble img:not(.video-still):hover { animation: splitPicture 0.55s steps(1, end); }
   }
 
   /* ── CALLS: GLASS RIM ── drawn on, no bending: your own small picture, and everyone on a

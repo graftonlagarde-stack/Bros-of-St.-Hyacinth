@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { API_BASE } from "../../lib/api";
-import { CHAT_MAX_FILE_BYTES } from "./media";
+import { CHAT_MAX_FILE_BYTES, measureFile, previewUrl } from "./media";
 
 // What is being written lives here, outside the page, so typing redraws only the
 // text box. It also survives turning a phone sideways, which swaps the layout.
@@ -23,12 +23,12 @@ export function ChatInput({ draft, isMobile, focusedRef, onSend }) {
   const { setText, setMediaFiles, setUploading } = draft;
   const textareaRef = useRef(null);
   const fileRef = useRef(null);
-  const [attachWarning, setAttachWarning] = useState(false);
+  const [attachWarning, setAttachWarning] = useState(null); // what the red notice says
   const attachWarningTimer = useRef(null);
-  const showAttachWarning = () => {
-    setAttachWarning(true);
+  const showAttachWarning = (says = "You cannot attach more than three files to a message.", ms = 3000) => {
+    setAttachWarning(says);
     clearTimeout(attachWarningTimer.current);
-    attachWarningTimer.current = setTimeout(() => setAttachWarning(false), 3000);
+    attachWarningTimer.current = setTimeout(() => setAttachWarning(null), ms);
   };
   useEffect(() => () => clearTimeout(attachWarningTimer.current), []);
 
@@ -77,8 +77,11 @@ export function ChatInput({ draft, isMobile, focusedRef, onSend }) {
     setMediaFiles(prev => [...prev, { id, blobUrl, type: file.type, cloudUrl: null, uploading: true, progress: 0 }]);
     setUploading(true);
     try {
-      const { url: cloudUrl, bytes, publicId } = await uploadToCloudinary(file);
-      setMediaFiles(prev => prev.map(f => f.id === id ? { ...f, cloudUrl, bytes, publicId, uploading: false } : f));
+      const [{ url: cloudUrl, bytes, publicId }, size] = await Promise.all([uploadToCloudinary(file), measureFile(blobUrl, file.type)]);
+      // Have the small copy made now, so it is ready when the message appears
+      const small = previewUrl(cloudUrl, file.type);
+      if (small) new Image().src = small;
+      setMediaFiles(prev => prev.map(f => f.id === id ? { ...f, cloudUrl, bytes, publicId, ...size, uploading: false } : f));
     } catch (err) {
       alert(`Upload failed: ${err.message}`);
       setMediaFiles(prev => prev.filter(f => f.id !== id));
@@ -87,24 +90,36 @@ export function ChatInput({ draft, isMobile, focusedRef, onSend }) {
     }
   };
 
+  const sending = useRef(false);
   const sendMessage = async () => {
     if (!text.trim() && mediaFiles.length === 0) return;
-    if (uploading) return;
+    if (uploading || sending.current) return;
     const allMedia = mediaFiles.map(f => ({
       dataUrl:  f.cloudUrl,
       type:     f.type,
       bytes:    f.bytes ?? 0,
       publicId: f.publicId ?? "",
       isVideo:  f.type?.startsWith("video/"),
+      ...(f.width ? { width: f.width, height: f.height } : {}),
     }));
     const msg = {
       text:       text.trim(),
       media:      allMedia.length > 0 ? allMedia[0] : null,
       mediaExtra: allMedia.length > 1 ? allMedia.slice(1) : [],
     };
-    await onSend(msg);
-    setText("");
-    setMediaFiles([]);
+    sending.current = true;
+    try {
+      await onSend(msg);
+      // Clears what was sent, and keeps anything typed or attached meanwhile
+      const sent = new Set(mediaFiles.map(f => f.id));
+      setText(now => now.startsWith(text) ? now.slice(text.length) : now);
+      setMediaFiles(now => now.filter(f => !sent.has(f.id)));
+    } catch (err) {
+      console.warn("message failed:", err);
+      showAttachWarning("Your message was not sent. Please try again.", 6000);
+    } finally {
+      sending.current = false;
+    }
   };
 
   // ── Chat box: attach, text and send in one capsule (desktop + mobile) ────
@@ -145,7 +160,7 @@ export function ChatInput({ draft, isMobile, focusedRef, onSend }) {
           borderRadius: 10, color: "#ff6060", fontSize: 12,
           fontFamily: "'Orbitron',sans-serif", letterSpacing: 0.5,
         }}>
-          You cannot attach more than three files to a message.
+          {attachWarning}
         </div>
       )}
 
@@ -192,7 +207,7 @@ export function ChatInput({ draft, isMobile, focusedRef, onSend }) {
           borderRadius:10, color:"#ff6060", fontSize:13,
           fontFamily:"'Orbitron',sans-serif", letterSpacing:0.5,
         }}>
-          You cannot attach more than three files to a message.
+          {attachWarning}
         </div>
       )}
 

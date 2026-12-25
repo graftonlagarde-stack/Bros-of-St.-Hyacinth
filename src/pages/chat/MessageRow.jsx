@@ -2,7 +2,7 @@ import { memo, useRef } from "react";
 import { AvatarPhoto } from "../../components/Avatar";
 import { FullPicker, QuickBar } from "./EmojiPickers";
 import { LinkPreview, extractUrls } from "./LinkPreview";
-import { VideoPlayer } from "./media";
+import { Preview, VideoPlayer } from "./media";
 
 // One chat message. It redraws only when something about this message changes:
 // typing, new messages and other people's hover menus never touch it.
@@ -107,14 +107,16 @@ export const MessageRow = memo(function MessageRow({
             <div key={mi} style={{ marginTop: (mi === 0 && msg.text) ? 8 : mi > 0 ? 6 : 0 }}>
               {m.type?.startsWith("image/") && (
                 <div style={{ width: isMobile ? "60vw" : 220 }}>
-                  <img src={m.dataUrl} alt="attachment"
+                  <Preview media={m} alt="attachment"
                     onClick={() => act.openLightbox(m.dataUrl, "image")}
                     style={{ display:"block", cursor:"pointer", width:"100%", height:"auto", borderRadius: msg.text ? 4 : "inherit" }} />
                 </div>
               )}
               {m.type?.startsWith("video/") && (
                 <div onClick={() => act.openLightbox(m.dataUrl, "video")} style={{ cursor:"pointer", position:"relative", lineHeight:0, width: isMobile ? "60vw" : 220 }}>
-                  <VideoPlayer src={m.dataUrl} mt={0} />
+                  <Preview media={m} alt="" className="video-still"
+                    style={{ width:"100%", height:"auto", maxWidth:280, borderRadius:10, display:"block", background:"#000", verticalAlign:"top" }}
+                    fallback={<VideoPlayer src={m.dataUrl} mt={0} />} />
                   <div style={{ position:"absolute", top:0, left:0, right:0, bottom:0, display:"flex", alignItems:"center", justifyContent:"center", pointerEvents:"none" }}>
                     <svg width="48" height="48" viewBox="0 0 48 48" fill="none" xmlns="http://www.w3.org/2000/svg">
                       <circle cx="24" cy="24" r="24" fill="rgba(0,0,0,0.45)"/>

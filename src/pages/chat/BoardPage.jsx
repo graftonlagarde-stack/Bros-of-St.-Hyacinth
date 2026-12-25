@@ -1,19 +1,35 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { PillScrollText } from "../../components/PillScrollText";
 import { useIsMobile, usePolling } from "../../lib/hooks";
-import { API_BASE, CHAT_PAGE_SIZE, api } from "../../lib/api";
+import { API_BASE, api } from "../../lib/api";
 import { fmtChatTime } from "../../lib/format";
 import { ChatInput, createDraft } from "./ChatInput";
 import { recordEmojiUse } from "./EmojiPickers";
 import { Lightbox } from "./Lightbox";
 import { LoadOlderSentinel } from "./LoadOlderSentinel";
+import { MessageChunks, intoChunks } from "./MessageChunks";
 import { MessageRow } from "./MessageRow";
-import { useBoardMessages } from "./useBoardMessages";
+import { useMessageList } from "./useMessageList";
+
+const GLOBAL_SOURCE = {
+  page:  (before) => api.getMessages(null, before),
+  since: (ts) => api.getMessages(ts),
+  state: api.getMessageState,
+};
+
+// One chat's messages in blocks (see MessageChunks), and which of them are drawn now
+function useChunks() {
+  const blocks = useRef(new Map());
+  const shown = useRef(new Set());
+  const list = useRef([]);
+  const scroller = useRef(null);
+  const [inView] = useState(() => () => list.current.filter(m => shown.current.has(blocks.current.get(m.id))));
+  return { blocks, shown, list, scroller, inView };
+}
 
 // ─── BOARD PAGE ───────────────────────────────────────────────────────────────
 export function BoardPage({ username, currentUser, mobileScreen, onHasChapter }) {
   const isMobile = useIsMobile();
-  const { messages, fetchMessages, saveMessage, saveReaction, deleteMessage, hasMore, loadingOlder, loadOlder } = useBoardMessages();
   // On mobile, chatTab is derived directly from mobileScreen to avoid render-cycle lag.
   // On desktop, it's driven by the internal tab buttons via chatTabInternal.
   const [chatTabInternal, setChatTabInternal] = useState("global");
@@ -22,37 +38,20 @@ export function BoardPage({ username, currentUser, mobileScreen, onHasChapter })
     : chatTabInternal;
   const setChatTab = (val) => { if (!isMobile) setChatTabInternal(val); };
   const [chapterMembership, setChapterMembership] = useState(null);
-  const [chapterMessages, setChapterMessages]     = useState([]);
-  const [chapterMsgLoading, setChapterMsgLoading] = useState(false);
-  const chapterLatestTs = useRef(0);
-  const [chapterHasMore, setChapterHasMore]         = useState(false);
-  const [chapterLoadingOlder, setChapterLoadingOlder] = useState(false);
-  const chapterLoadingOlderRef = useRef(false);
-  const chapterMessagesRef = useRef([]);
-  chapterMessagesRef.current = chapterMessages;
 
-  // Loads the next page of older chapter messages (chapterMessages is newest-first,
-  // so the oldest loaded message is the LAST element and older pages append to the end)
-  const loadOlderChapter = useCallback(() => {
-    if (chapterLoadingOlderRef.current || !chapterMembership) return;
-    const list = chapterMessagesRef.current;
-    const oldest = list.length > 0 ? list[list.length - 1].ts : 0;
-    if (!oldest) return;
-    chapterLoadingOlderRef.current = true;
-    setChapterLoadingOlder(true);
-    api.getChapterMessages(chapterMembership.chapter_id, null, oldest)
-      .then(older => {
-        setChapterHasMore(older.length >= CHAT_PAGE_SIZE);
-        if (older.length === 0) return;
-        setChapterMessages(prev => {
-          const ids = new Set(prev.map(m => m.id));
-          const fresh = older.filter(m => !ids.has(m.id));
-          return fresh.length > 0 ? [...prev, ...fresh] : prev;
-        });
-      })
-      .catch(() => {})
-      .finally(() => { chapterLoadingOlderRef.current = false; setChapterLoadingOlder(false); });
-  }, [chapterMembership]);
+  const globalView = useChunks();
+  const global = useMessageList({ source: GLOBAL_SOURCE, active: true, inView: globalView.inView });
+
+  const chapterId = chapterMembership?.chapter_id ?? null;
+  const chapterSource = useMemo(() => chapterId === null ? null : {
+    page:  (before) => api.getChapterMessages(chapterId, null, before),
+    since: (ts) => api.getChapterMessages(chapterId, ts),
+    state: (from, to) => api.getChapterMessageState(chapterId, from, to),
+  }, [chapterId]);
+  const chapterView = useChunks();
+  const chapter = useMessageList({
+    source: chapterSource, active: chatTab === "chapter" && !!chapterMembership, inView: chapterView.inView,
+  });
 
   useEffect(() => {
     api.getMyMembership().then(m => {
@@ -65,16 +64,7 @@ export function BoardPage({ username, currentUser, mobileScreen, onHasChapter })
 
   useEffect(() => {
     if (chatTab !== "chapter" || !chapterMembership) return;
-    chapterLatestTs.current = 0;
-    setChapterMsgLoading(true);
-    api.getChapterMessages(chapterMembership.chapter_id)
-      .then(msgs => {
-        setChapterMessages(msgs);
-        setChapterHasMore(msgs.length >= CHAT_PAGE_SIZE);
-        if (msgs.length > 0) chapterLatestTs.current = Math.max(...msgs.map(m => m.ts));
-      })
-      .catch(() => {})
-      .finally(() => setChapterMsgLoading(false));
+    chapter.load();
     // Clear chapter-chat notifications
     const token = api.getToken();
     if (token) {
@@ -86,22 +76,6 @@ export function BoardPage({ username, currentUser, mobileScreen, onHasChapter })
     }
   }, [mobileScreen, chatTabInternal, chapterMembership]);
 
-  // Poll chapter chat every 8s when on chapter tab
-  usePolling(() => {
-    if (!chapterMembership || chapterLatestTs.current === 0) return;
-    api.getChapterMessages(chapterMembership.chapter_id, chapterLatestTs.current)
-      .then(newMsgs => {
-        if (newMsgs.length === 0) return;
-        const maxTs = Math.max(...newMsgs.map(m => m.ts));
-        chapterLatestTs.current = Math.max(chapterLatestTs.current, maxTs);
-        setChapterMessages(prev => {
-          const ids = new Set(prev.map(m => m.id));
-          const fresh = newMsgs.filter(m => !ids.has(m.id));
-          return fresh.length > 0 ? [...fresh, ...prev] : prev;
-        });
-      })
-      .catch(() => {});
-  }, 8000, chatTab === "chapter" && !!chapterMembership);
   const [emojiPickerFor, setEmojiPickerFor] = useState(null); // msgId of open quick bar
   const [showFullPicker, setShowFullPicker] = useState(null);  // msgId of open full picker
   const [pickerClosing, setPickerClosing]   = useState(false); // drives slide-out animation
@@ -131,7 +105,7 @@ export function BoardPage({ username, currentUser, mobileScreen, onHasChapter })
   const [draft] = useState(createDraft);
   const scrollContainerRef = useRef(null);
 
-  useEffect(() => { fetchMessages(); }, []);
+  useEffect(() => { global.load(); }, []);
 
   // Close delete button on any click/tap outside the bubble
   useEffect(() => {
@@ -228,24 +202,34 @@ export function BoardPage({ username, currentUser, mobileScreen, onHasChapter })
     }, 240);
   };
 
-  const pickEmoji = (msgId, emoji) => {
-    const msg = messages.find(m => m.id === msgId);
-    const alreadyHas = msg?.reactions[emoji]?.includes(username);
-    if (!alreadyHas) recordEmojiUse(username, emoji);
-    saveReaction(msgId, alreadyHas ? null : emoji);
+  // A message is in one of the two chats; each of these leaves the other as it is
+  const pickEmoji = async (msgId, emoji) => {
     setEmojiPickerFor(null);
     dismissFullPicker();
+    const msg = global.find(msgId) || chapter.find(msgId);
+    const alreadyHas = msg?.reactions[emoji]?.includes(username);
+    if (!alreadyHas) recordEmojiUse(username, emoji);
+    global.touch(); chapter.touch();
+    try {
+      const { reactions } = await api.postReaction({ messageId: msgId, emoji: alreadyHas ? null : emoji });
+      global.setReactions(msgId, reactions); chapter.setReactions(msgId, reactions);
+    } catch (err) { console.warn("reaction failed:", err); }
   };
 
+  const deleteMessage = async (id) => {
+    global.touch(); chapter.touch();
+    try {
+      await api.deleteMessage(id);
+      global.remove(id); chapter.remove(id);
+    } catch (err) { console.warn("deleteMessage failed:", err); }
+  };
+
+  // Fails loudly: the text box keeps the message and says so
   const sendMessage = async (msg) => {
-    if (chatTab === "chapter" && chapterMembership) {
-      try {
-        const saved = await api.postChapterMessage(chapterMembership.chapter_id, msg);
-        setChapterMessages(prev => [saved, ...prev]);
-      } catch (err) { console.warn("chapter message failed:", err); }
-    } else {
-      await saveMessage(msg);
-    }
+    if (chatTab === "chapter" && chapterMembership)
+      chapter.add(await api.postChapterMessage(chapterMembership.chapter_id, msg));
+    else
+      global.add(await api.postMessage(msg));
   };
 
   // The rows and the text box get one unchanging set of actions, so handing it to
@@ -275,32 +259,35 @@ export function BoardPage({ username, currentUser, mobileScreen, onHasChapter })
   // ── Message list ────────────────────────────────────────────────────────
   // Newest first: the container is column-reverse, so it reads oldest (top) to newest.
   const sameDay = (a, b) => new Date(a).toDateString() === new Date(b).toDateString();
-  const buildMessageList = (msgs) => msgs.map((msg, i, arr) => {
-    const prevMsg = arr[i + 1];
-    const nextMsg = arr[i - 1];
-    const real = isArchAdmin && msg.userId ? allUsersMap[msg.userId] : null;
-    return (
-      <MessageRow key={msg.id} msg={msg}
-        isMe={msg.userId ? msg.userId === currentUser?.id : msg.author === username}
-        grouped={!!prevMsg && prevMsg.author === msg.author && sameDay(msg.ts, prevMsg.ts)}
-        isLastInGroup={!nextMsg || nextMsg.author !== msg.author || !sameDay(msg.ts, nextMsg.ts)}
-        when={fmtChatTime(msg.ts)}
-        username={username} isMobile={isMobile}
-        canDelete={canDelete(msg)}
-        realName={real && real !== msg.author ? real : null}
-        hover={deleteHover === msg.id}
-        barOpen={emojiPickerFor === msg.id}
-        fullOpen={showFullPicker === msg.id}
-        closing={showFullPicker === msg.id && pickerClosing}
-        tooltip={reactionTooltip?.id === msg.id ? reactionTooltip.emoji : null}
-        act={act} />
-    );
-  });
-  const newestFirst = useMemo(() => [...messages].reverse(), [messages]);
+  const buildMessageList = (which, msgs, view) => {
+    view.list.current = msgs;
+    const renderRow = (i) => {
+      const msg = msgs[i], prevMsg = msgs[i + 1], nextMsg = msgs[i - 1];
+      const real = isArchAdmin && msg.userId ? allUsersMap[msg.userId] : null;
+      return (
+        <MessageRow key={msg.id} msg={msg}
+          isMe={msg.userId ? msg.userId === currentUser?.id : msg.author === username}
+          grouped={!!prevMsg && prevMsg.author === msg.author && sameDay(msg.ts, prevMsg.ts)}
+          isLastInGroup={!nextMsg || nextMsg.author !== msg.author || !sameDay(msg.ts, nextMsg.ts)}
+          when={fmtChatTime(msg.ts)}
+          username={username} isMobile={isMobile}
+          canDelete={canDelete(msg)}
+          realName={real && real !== msg.author ? real : null}
+          hover={deleteHover === msg.id}
+          barOpen={emojiPickerFor === msg.id}
+          fullOpen={showFullPicker === msg.id}
+          closing={showFullPicker === msg.id && pickerClosing}
+          tooltip={reactionTooltip?.id === msg.id ? reactionTooltip.emoji : null}
+          act={act} />
+      );
+    };
+    return <MessageChunks key={which} chunks={intoChunks(msgs, view.blocks.current)} gap={isMobile ? 0 : 4}
+      renderRow={renderRow} scroller={view.scroller} shown={view.shown} />;
+  };
   const showsChapter = chatTab === "chapter" && !!chapterMembership;
   // Desktop shows one list; the mobile carousel keeps both side by side
-  const globalMessageList = isMobile || !showsChapter ? buildMessageList(newestFirst) : null;
-  const chapterMessageList = chapterMembership && (isMobile || showsChapter) ? buildMessageList(chapterMessages) : null;
+  const globalMessageList = isMobile || !showsChapter ? buildMessageList("global", global.messages, globalView) : null;
+  const chapterMessageList = chapterMembership && (isMobile || showsChapter) ? buildMessageList("chapter", chapter.messages, chapterView) : null;
   const messageList = showsChapter ? chapterMessageList : globalMessageList;
 
   const input = <ChatInput draft={draft} isMobile={isMobile} focusedRef={chatInputFocusedRef} onSend={act.send} />;
@@ -308,8 +295,9 @@ export function BoardPage({ username, currentUser, mobileScreen, onHasChapter })
   // ── Mobile layout: fixed full-screen flex column ─────────────────────────
   if (isMobile) {
     const showChapter = chatTab === "chapter";
-    // Callback ref — always points to the active scroll container
-    const setActiveScrollRef = (el) => { scrollContainerRef.current = el; };
+    // Each list knows its own scroller; scrollContainerRef is always the one on screen
+    const setGlobalScroller  = (el) => { globalView.scroller.current = el;  if (!showChapter) scrollContainerRef.current = el; };
+    const setChapterScroller = (el) => { chapterView.scroller.current = el; if (showChapter)  scrollContainerRef.current = el; };
     return (
       <>
         {lightbox}
@@ -338,25 +326,25 @@ export function BoardPage({ username, currentUser, mobileScreen, onHasChapter })
               {/* Global panel — always renders global messages */}
               <div style={{width: chapterMembership ? "50%" : "100%", flexShrink:0, display:"flex", flexDirection:"column", minHeight:0}}>
                 <div
-                  ref={!showChapter ? setActiveScrollRef : undefined}
+                  ref={setGlobalScroller}
                   className="chat-mobile-messages"
                   style={{ padding: "60px 14px 20px", display: "flex", flexDirection: "column-reverse", willChange: "transform" }}>
                   {globalMessageList}
-                  <LoadOlderSentinel hasMore={hasMore} loading={loadingOlder} count={messages.length} onLoad={loadOlder} />
+                  <LoadOlderSentinel hasMore={global.hasMore} loading={global.loadingOlder} count={global.messages.length} onLoad={global.loadOlder} />
                 </div>
               </div>
               {/* Chapter panel — always renders chapter messages */}
               {chapterMembership && (
                 <div style={{width:"50%", flexShrink:0, display:"flex", flexDirection:"column", minHeight:0}}>
                   <div
-                    ref={showChapter ? setActiveScrollRef : undefined}
+                    ref={setChapterScroller}
                     className="chat-mobile-messages"
                     style={{ padding: "60px 14px 20px", display: "flex", flexDirection: "column-reverse", willChange: "transform" }}>
-                    {chapterMsgLoading
+                    {chapter.loading
                       ? <div style={{color:"var(--muted)",fontSize:13,textAlign:"center",padding:20}}>Loading…</div>
                       : <>
                           {chapterMessageList}
-                          <LoadOlderSentinel hasMore={chapterHasMore} loading={chapterLoadingOlder} count={chapterMessages.length} onLoad={loadOlderChapter} />
+                          <LoadOlderSentinel hasMore={chapter.hasMore} loading={chapter.loadingOlder} count={chapter.messages.length} onLoad={chapter.loadOlder} />
                         </>}
                   </div>
                 </div>
@@ -368,6 +356,8 @@ export function BoardPage({ username, currentUser, mobileScreen, onHasChapter })
       </>
     );
   }
+
+  const setDesktopScroller = (el) => { scrollContainerRef.current = globalView.scroller.current = chapterView.scroller.current = el; };
 
   // ── Desktop layout: same as before ──────────────────────────────────────
   return (
@@ -389,15 +379,15 @@ export function BoardPage({ username, currentUser, mobileScreen, onHasChapter })
             ))}
           </div>
         )}
-        <div ref={scrollContainerRef} style={{ flex:1, overflowY:"scroll", overscrollBehavior:"none", WebkitOverflowScrolling:"auto", padding:"120px calc(28px + var(--chat-right, 0px)) 130px 28px", display:"flex", flexDirection:"column-reverse", gap:4, willChange:"transform" }}>
-          {chapterMsgLoading ? (
+        <div ref={setDesktopScroller} style={{ flex:1, overflowY:"scroll", overscrollBehavior:"none", WebkitOverflowScrolling:"auto", padding:"120px calc(28px + var(--chat-right, 0px)) 130px 28px", display:"flex", flexDirection:"column-reverse", gap:4, willChange:"transform" }}>
+          {chapter.loading ? (
             <div style={{color:"var(--muted)",fontSize:13,textAlign:"center",padding:20}}>Loading…</div>
           ) : (
             <>
               {messageList}
               {chatTab === "chapter" && chapterMembership
-                ? <LoadOlderSentinel hasMore={chapterHasMore} loading={chapterLoadingOlder} count={chapterMessages.length} onLoad={loadOlderChapter} />
-                : <LoadOlderSentinel hasMore={hasMore} loading={loadingOlder} count={messages.length} onLoad={loadOlder} />}
+                ? <LoadOlderSentinel hasMore={chapter.hasMore} loading={chapter.loadingOlder} count={chapter.messages.length} onLoad={chapter.loadOlder} />
+                : <LoadOlderSentinel hasMore={global.hasMore} loading={global.loadingOlder} count={global.messages.length} onLoad={global.loadOlder} />}
             </>
           )}
         </div>

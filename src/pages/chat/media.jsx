@@ -1,6 +1,56 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
+// ─── PREVIEWS ────────────────────────────────────────────────────────────────
+// The chat shows a small copy of each picture and one still of each video, made by
+// Cloudinary from the original. Tapping opens the original. Anything Cloudinary cannot
+// do this for (old messages kept inside the database, animations) shows as it is.
+export function previewUrl(url, type) {
+  const m = /^(https:\/\/res\.cloudinary\.com\/[^/]+\/(?:image|video)\/upload\/)(v\d+\/.+)$/.exec(url || "");
+  if (!m) return null;
+  if (type?.startsWith("video/")) return `${m[1]}so_0,c_limit,w_720,q_auto/${m[2].replace(/\.[^./]+$/, "")}.jpg`;
+  if (!type?.startsWith("image/") || /gif|svg/.test(type)) return null;
+  return `${m[1]}c_limit,w_720,q_auto,f_auto/${m[2]}`;
+}
+
+// Sizes learned this session, for older messages that were saved without one
+const seenSizes = new Map();
+const sizeOf = (m) => m.width > 0 && m.height > 0 ? { width: m.width, height: m.height } : seenSizes.get(m.dataUrl);
+
+// With a known size the browser keeps the picture's space while it loads
+export function Preview({ media, className, style, onClick, alt, fallback }) {
+  const small = previewUrl(media.dataUrl, media.type);
+  const [failed, setFailed] = useState(false);
+  if ((failed || !small) && fallback) return fallback;
+  return (
+    <img src={failed || !small ? media.dataUrl : small} alt={alt} {...(sizeOf(media) || (fallback ? { width: 300, height: 150 } : {}))}
+      className={className} style={style} onClick={onClick} decoding="async"
+      onLoad={e => { const i = e.currentTarget; if (i.naturalWidth) seenSizes.set(media.dataUrl, { width: i.naturalWidth, height: i.naturalHeight }); }}
+      onError={() => setFailed(true)} />
+  );
+}
+
+// The size of a file about to be sent, as it will be seen; null when it cannot be told
+export function measureFile(url, type) {
+  return new Promise(done => {
+    const timer = setTimeout(() => done(null), 3000);
+    const end = (width, height) => { clearTimeout(timer); done(width > 0 && height > 0 ? { width, height } : null); };
+    if (type?.startsWith("image/")) {
+      const i = new Image();
+      i.onload = () => end(i.naturalWidth, i.naturalHeight);
+      i.onerror = () => end();
+      i.src = url;
+    } else if (type?.startsWith("video/")) {
+      const v = document.createElement("video");
+      v.preload = "metadata"; v.muted = true;
+      v.onloadedmetadata = () => end(v.videoWidth, v.videoHeight);
+      v.onerror = () => end();
+      v.src = url;
+      v.load();
+    } else end();
+  });
+}
+
 // ─── VIDEO PLAYER ─────────────────────────────────────────────────────────────
 export function VideoPlayer({ src, mt }) {
   const videoRef = useRef(null);
@@ -11,7 +61,7 @@ export function VideoPlayer({ src, mt }) {
 
     // Cloudinary or other http URLs — use directly
     if (src.startsWith("http") || src.startsWith("blob:")) {
-      video.src = src;
+      video.src = src + "#t=0.001"; // iPhones draw nothing until told which moment to show
       return;
     }
 

@@ -99,6 +99,9 @@ export const api = {
     since  ? `/api/board/messages?since=${since}` :
     before ? `/api/board/messages?before=${before}&limit=${CHAT_PAGE_SIZE}` :
              `/api/board/messages?limit=${CHAT_PAGE_SIZE}`),
+  // Which of the messages between two times still exist, and their reactions
+  getMessageState: (from, to) => api.get(`/api/board/messages/state?from=${from}&to=${to}`),
+  getChapterMessageState: (id, from, to) => api.get(`/api/chapters/${id}/messages/state?from=${from}&to=${to}`),
   postMessage:   (body) => api.post("/api/board/messages", body),
   postReaction:  (body) => api.post("/api/board/reactions", body),
   deleteMessage: (id)   => api.delete(`/api/board/messages/${id}`),

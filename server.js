@@ -773,7 +773,26 @@ async function initDb() {
     );
   `);
   await db.query(`
-    ALTER TABLE messages ADD COLUMN IF NOT EXISTS chapter_id INTEGER REFERENCES chapters(id) ON DELETE SET NULL;
+    ALTER TABLE messages ADD COLUMN IF NOT EXISTS chapter_id INTEGER;
+  `);
+  // A message keeps its chapter's number for good, even after the chapter is deleted.
+  // The link used to be cleared on deletion, and a message with no chapter is a global
+  // one: a deleted chapter's private messages would have appeared in global chat.
+  // Chapter numbers are never reused, so no member can reach those messages afterwards.
+  const { rows: chapterLinks } = await db.query(`
+    SELECT conname FROM pg_constraint
+    WHERE contype = 'f' AND conrelid = 'messages'::regclass AND confrelid = 'chapters'::regclass
+  `);
+  for (const c of chapterLinks) await db.query(`ALTER TABLE messages DROP CONSTRAINT "${c.conname}"`);
+  // Picture and video sizes, so the chat can keep their space while they load
+  await db.query(`
+    ALTER TABLE messages ADD COLUMN IF NOT EXISTS media_width  INTEGER;
+    ALTER TABLE messages ADD COLUMN IF NOT EXISTS media_height INTEGER;
+  `);
+  // Lets the chat find its newest messages without reading them all
+  await db.query(`
+    CREATE INDEX IF NOT EXISTS messages_global_ts  ON messages (ts DESC) WHERE chapter_id IS NULL;
+    CREATE INDEX IF NOT EXISTS messages_chapter_ts ON messages (chapter_id, ts DESC) WHERE chapter_id IS NOT NULL;
   `);
   // Retroactively hard-delete any chapters that were previously only deactivated
   await db.query(`DELETE FROM chapters WHERE active = false;`);
@@ -981,6 +1000,31 @@ async function cleanMessageMedia(userId, media, extraItems) {
   return { media: cleanMedia, extraItems: cleanExtra };
 }
 
+// ── Helper: a picture's width or height as the browser measured it, or null ────
+const mediaSize = (v) => (Number.isInteger(v) && v > 0 && v <= 20000 ? v : null);
+
+// ── Helper: the current state of the messages someone is looking at ───────────
+// Which messages between two times still exist, and their reactions. The chat asks for
+// this as it checks for new messages, so others' reactions and deletions show up too.
+const STATE_LIMIT = 400;
+async function messageState(chapterId, req) {
+  const from = Number(req.query.from), to = Number(req.query.to);
+  if (!Number.isFinite(from) || !Number.isFinite(to)) return null;
+  const { rows } = await db.query(
+    `SELECT m.id, m.ts FROM messages m LEFT JOIN users u ON u.id = m.user_id
+     WHERE ${chapterId === null ? "m.chapter_id IS NULL" : "m.chapter_id = $4"} AND m.ts BETWEEN $1 AND $2
+       AND (u.role IS NULL OR u.role != 'new_user')
+     ORDER BY m.ts DESC LIMIT $3`,
+    chapterId === null ? [from, to, STATE_LIMIT] : [from, to, STATE_LIMIT, chapterId]
+  );
+  const ids = rows.map(r => Number(r.id));
+  return {
+    // When there were too many to list, only the part after this time is complete
+    from: rows.length === STATE_LIMIT ? Number(rows[rows.length - 1].ts) + 1 : from,
+    to, ids, reactions: await loadReactions(ids, req.userId),
+  };
+}
+
 // ── Helper: shape a message row for the client ────────────────────────────────
 const shapeMessage = (row, reactionsMap, includeUserId = false) => ({
   id:        Number(row.id),
@@ -1001,6 +1045,8 @@ const shapeMessage = (row, reactionsMap, includeUserId = false) => ({
     bytes:    row.media_bytes,
     publicId: row.media_public_id,
     isVideo:  (row.media_type || "").startsWith("video/"),
+    width:    row.media_width  || null,
+    height:   row.media_height || null,
   } : null,
   mediaExtra: row.media_extra ? JSON.parse(row.media_extra) : [],
   isSystem:  row.is_system,
@@ -2342,6 +2388,19 @@ app.get("/api/board/messages", requireAuth, async (req, res) => {
   }
 });
 
+app.get("/api/board/messages/state", requireAuth, async (req, res) => {
+  try {
+    const { rows: meRows } = await db.query("SELECT role FROM users WHERE id = $1", [req.userId]);
+    if (!meRows[0] || meRows[0].role === 'new_user')
+      return res.status(403).json({ error: "Forbidden." });
+    const state = await messageState(null, req);
+    return state ? res.json(state) : res.status(400).json({ error: "from and to are required." });
+  } catch (err) {
+    console.error("messageState:", err);
+    return res.status(500).json({ error: "Server error." });
+  }
+});
+
 app.post("/api/board/messages", requireAuth, async (req, res) => {
   try {
     const { rows: userRows } = await db.query("SELECT * FROM users WHERE id = $1", [req.userId]);
@@ -2360,12 +2419,13 @@ app.post("/api/board/messages", requireAuth, async (req, res) => {
     const authorName = (!req.body.chapterId && user.chat_alias_name) ? user.chat_alias_name : displayName(user);
     const { rows } = await db.query(`
       INSERT INTO messages
-        (user_id, author, ts, text, media_url, media_type, media_bytes, media_public_id, media_extra)
-      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING *`,
+        (user_id, author, ts, text, media_url, media_type, media_bytes, media_public_id, media_extra, media_width, media_height)
+      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING *`,
       [req.userId, authorName, ts, text?.trim() || "",
        media?.dataUrl || null, media?.type || null,
        media?.bytes || 0, media?.publicId || null,
-       extraItems ? JSON.stringify(extraItems) : null]
+       extraItems ? JSON.stringify(extraItems) : null,
+       mediaSize(media?.width), mediaSize(media?.height)]
     );
 
     // Remove from pending — it's now a real message
@@ -2752,7 +2812,7 @@ app.delete("/api/chapters/:id", requireAuth, requireAdmin, async (req, res) => {
   try {
     const { rows: roleRows } = await db.query("SELECT role FROM users WHERE id = $1", [req.userId]);
     if (roleRows[0]?.role !== "arch_admin") return res.status(403).json({ error: "Arch-admin only." });
-    // Hard delete — memberships cascade, messages.chapter_id set to null
+    // Hard delete — memberships cascade; its messages stay stored, out of every member's reach
     const { rowCount } = await db.query("DELETE FROM chapters WHERE id = $1", [req.params.id]);
     if (!rowCount) return res.status(404).json({ error: "Chapter not found." });
     res.json({ ok: true });
@@ -3089,6 +3149,27 @@ app.get("/api/chapters/:id/messages", requireAuth, async (req, res) => {
   }
 });
 
+// GET /api/chapters/:id/messages/state — which of these messages still exist, and their reactions
+app.get("/api/chapters/:id/messages/state", requireAuth, async (req, res) => {
+  try {
+    const chapterId = Number(req.params.id);
+    if (!Number.isInteger(chapterId)) return res.status(400).json({ error: "Bad chapter." });
+    const { rows: roleRows } = await db.query("SELECT role FROM users WHERE id = $1", [req.userId]);
+    if (roleRows[0]?.role !== "arch_admin") {
+      const { rows: cmRows } = await db.query(
+        "SELECT id FROM chapter_memberships WHERE chapter_id = $1 AND user_id = $2 AND status = 'approved'",
+        [chapterId, req.userId]
+      );
+      if (!cmRows[0]) return res.status(403).json({ error: "Forbidden." });
+    }
+    const state = await messageState(chapterId, req);
+    return state ? res.json(state) : res.status(400).json({ error: "from and to are required." });
+  } catch (err) {
+    console.error("GET /api/chapters/:id/messages/state:", err);
+    return res.status(500).json({ error: "Server error" });
+  }
+});
+
 // POST /api/chapters/:id/messages — post to chapter chat
 app.post("/api/chapters/:id/messages", requireAuth, async (req, res) => {
   try {
@@ -3112,12 +3193,13 @@ app.post("/api/chapters/:id/messages", requireAuth, async (req, res) => {
     const ts = Date.now();
     const { rows } = await db.query(`
       INSERT INTO messages
-        (user_id, author, ts, text, media_url, media_type, media_bytes, media_public_id, media_extra, chapter_id)
-      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING *`,
+        (user_id, author, ts, text, media_url, media_type, media_bytes, media_public_id, media_extra, chapter_id, media_width, media_height)
+      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING *`,
       [req.userId, displayName(user), ts, text?.trim() || "",
        media?.dataUrl || null, media?.type || null,
        media?.bytes || 0, media?.publicId || null,
-       extraItems ? JSON.stringify(extraItems) : null, chapterId]
+       extraItems ? JSON.stringify(extraItems) : null, chapterId,
+       mediaSize(media?.width), mediaSize(media?.height)]
     );
     if (media?.publicId) await db.query("DELETE FROM pending_uploads WHERE public_id = $1", [media.publicId]);
     if (extraItems) {

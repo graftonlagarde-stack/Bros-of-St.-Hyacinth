@@ -8,31 +8,38 @@ export function extractUrls(text) {
   return text ? [...new Set(text.match(URL_REGEX) || [])] : [];
 }
 
-export function LinkPreview({ url, onLoad }) {
-  const [data, setData] = useState(null);
-  const [failed, setFailed] = useState(false);
-
-  useEffect(() => {
-    let cancelled = false;
+// Each link is looked up once a visit: url -> its details, or false if it has none
+const known = new Map();
+const asking = new Map();
+function lookUp(url) {
+  if (!asking.has(url)) {
     const token = api.getToken();
-    fetch(`${API_BASE}/api/link-preview?url=${encodeURIComponent(url)}`, {
+    asking.set(url, fetch(`${API_BASE}/api/link-preview?url=${encodeURIComponent(url)}`, {
       headers: token ? { Authorization: `Bearer ${token}` } : {},
     })
       .then(r => r.json())
-      .then(d => {
-        if (!cancelled && d.title) { setData(d); }
-        else if (!cancelled) setFailed(true);
-      })
-      .catch(() => { if (!cancelled) setFailed(true); });
+      .then(d => { known.set(url, d.title ? d : false); })
+      .catch(() => { asking.delete(url); })); // no connection: ask again next time
+  }
+  return asking.get(url);
+}
+
+export function LinkPreview({ url, onLoad }) {
+  const [, arrived] = useState(0);
+  useEffect(() => {
+    if (known.has(url)) return;
+    let cancelled = false;
+    lookUp(url).then(() => { if (!cancelled) arrived(n => n + 1); });
     return () => { cancelled = true; };
   }, [url]);
+  const data = known.get(url);
 
   // Scroll to bottom whenever preview card appears (text-only, no image)
   useEffect(() => {
     if (data && !data.image && onLoad) onLoad();
   }, [data]);
 
-  if (failed || !data) return null;
+  if (!data) return null;
 
   return (
     <a href={url} target="_blank" rel="noopener noreferrer"
