@@ -34,7 +34,7 @@ function stagedFigure(host, { reach, setup, extra = {} }) {
     robbed: () => { renderer = null; },
     layout() {
       const mobile = host.isMobile(), size = stageSize(mobile, host.fullH);
-      crop = boxOnScreen(reach, size, mobile);
+      crop = boxOnScreen(reach, size, mobile, host.seen());
       camera = siteCamera(size, mobile, crop);
       model?.turn(mobile);
       fit();
@@ -165,7 +165,7 @@ function makeCross(host) {
     const x = mobile ? 0 : crossShift() - 160 * ((2 * Math.tan(deg(20)) * 660) / size.W), y = groundY ?? 110;
     group.position.set(x, y, 0);
     scene.add(group);
-    const crop = boxOnScreen({ x: [x - w / 2 - t, x + w / 2 + t], y: [y - 4, y + h + 4], z: [-w / 2 - t, w / 2 + t] }, size, mobile);
+    const crop = boxOnScreen({ x: [x - w / 2 - t, x + w / 2 + t], y: [y - 4, y + h + 4], z: [-w / 2 - t, w / 2 + t] }, size, mobile, host.seen());
     camera = siteCamera(size, mobile, crop);
     group.rotation.y = Math.atan2(camera.position.x - x, camera.position.z);
     renderer.setSize(crop.width * host.scale(), crop.height * host.scale(), false);

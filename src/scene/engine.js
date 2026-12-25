@@ -47,9 +47,10 @@ export function createScene(root) {
     el.style.cssText = "position:fixed;top:0;left:0;transform-origin:0 0;pointer-events:none;z-index:-1;display:none;opacity:0;transition:opacity 0.5s ease";
     el.className = "actor";
     root.appendChild(el);
-    const a = (actors[name] = { el, name, showing: false, goneAt: 0, timer: 0 });
+    const a = (actors[name] = { el, name, showing: false, goneAt: 0, timer: 0, seen: null });
     a.impl = MAKERS[name]({ el, isMobile: () => isMobile, fullH: !!FULL_HEIGHT[name], name,
       scale: () => uiLayout().k,
+      seen: () => a.seen,
       reflect: (canvas, box) => reflect(canvas, box, stageSize(isMobile, !!FULL_HEIGHT[name]), isMobile) });
     a.platform = makePlatform(el, name);
     size(a);
@@ -64,11 +65,21 @@ export function createScene(root) {
     a.el.style.width = s.W + "px"; a.el.style.height = s.H + "px";
     a.el.style.transform = isMobile ? "" : `translateX(${(x * u.k).toFixed(1)}px) scale(${u.k})`;
     a.platform.layout(s, isMobile);
+    // The part of the stage that can show in the window. Figures are drawn as far as this and
+    // no further, so it must follow every move or they are cut off along a straight line.
+    // (Phones: down to the foot of the screen, which shows when the address bar slides away.)
+    a.seen = isMobile
+      ? { left: 0, right: s.W, bottom: Math.max(s.H, window.screen.height) }
+      : { left: 0, right: Math.ceil(u.W - x), bottom: u.H };
     // (the Bible page keeps its own arrangement: moved over, the cross would end up behind the orb)
     if (isMobile && a.name !== "audio") {
       const p = a.platform.box, mid = project(stageMiddle(a.name), 0, 0, s, true).left;
-      a.el.style.setProperty("--in", Math.min(0, s.W - 6 - p.right).toFixed(1) + "px"); // whole ring on screen
-      a.el.style.setProperty("--mid", Math.min(s.W / 2 - mid, s.W - 6 - p.right).toFixed(1) + "px"); // in line with the vanishing point
+      const inward = Math.min(0, s.W - 6 - p.right);           // whole ring on screen
+      const middle = Math.min(s.W / 2 - mid, s.W - 6 - p.right); // in line with the vanishing point
+      a.el.style.setProperty("--in", inward.toFixed(1) + "px");
+      a.el.style.setProperty("--mid", middle.toFixed(1) + "px");
+      a.seen.left -= Math.ceil(Math.max(0, inward, middle));
+      a.seen.right -= Math.floor(Math.min(0, inward, middle));
     }
     a.impl.layout();
   };

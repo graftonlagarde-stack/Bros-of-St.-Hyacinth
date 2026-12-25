@@ -241,11 +241,13 @@ export function makeRule(host) {
         const box = { left: r.left + 416 * k, top: r.top + 262 * k, width: 256 * k, height: 576 * k };
         place(screen, box); host.reflect(screen, box);
       }
-      camera = siteCamera(size, mobile);
+      // everything the window can show of the scene, wherever she has moved to
+      const s = host.seen(), crop = { left: s.left, top: 0, width: s.right - s.left, height: s.bottom };
+      camera = siteCamera(size, mobile, crop);
       statue?.turn(mobile, camera);
       if (renderer) {
-        renderer.setSize(size.W * host.scale(), size.H * host.scale(), false);
-        place(renderer.domElement, { left: 0, top: 0, width: size.W, height: size.H });
+        renderer.setSize(crop.width * host.scale(), crop.height * host.scale(), false);
+        place(renderer.domElement, crop);
       }
     },
     start() {

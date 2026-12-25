@@ -44,15 +44,16 @@ export function square(x, y, scale, size, isMobile, aspect = 1) {
   return { left: c.left - width / 2, top: c.top - height / 2, width, height };
 }
 
-// Pixel rectangle covering a world-space box, kept inside the stage
-export function boxOnScreen({ x, y, z }, size, isMobile) {
+// Pixel rectangle covering a world-space box, kept inside the part of the stage that can be
+// seen ("seen", from engine.js: a figure that has moved over shows more than one screenful)
+export function boxOnScreen({ x, y, z }, size, isMobile, seen) {
   let l = Infinity, t = Infinity, r = -Infinity, b = -Infinity;
   for (const i of x) for (const j of y) for (const k of z) {
     const p = project(i, j, k, size, isMobile);
     l = Math.min(l, p.left); r = Math.max(r, p.left); t = Math.min(t, p.top); b = Math.max(b, p.top);
   }
-  l = Math.max(0, Math.floor(l)); t = Math.max(0, Math.floor(t));
-  r = Math.min(size.W, Math.ceil(r)); b = Math.min(size.H, Math.ceil(b));
+  l = Math.max(seen.left, Math.floor(l)); t = Math.max(0, Math.floor(t));
+  r = Math.min(seen.right, Math.ceil(r)); b = Math.min(seen.bottom, Math.ceil(b));
   return { left: l, top: t, width: Math.max(1, r - l), height: Math.max(1, b - t) };
 }
 
