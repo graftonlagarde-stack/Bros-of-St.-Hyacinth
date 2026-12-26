@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { store } from "../lib/api";
+import { getPlace, setPlace } from "../pages/bible/places";
 import { fmtTime } from "../lib/format";
 
 export function PlayerBar({ track, isPlaying, setIsPlaying, tracks, setTrack, navExpanded }) {
@@ -48,8 +48,7 @@ export function PlayerBar({ track, isPlaying, setIsPlaying, tracks, setTrack, na
     let gone = false;
 
     // Show the saved position straight away
-    const savedPlace = store.get(`progress:${track.id}`).then(saved => {
-      const at = parseFloat(saved);
+    const savedPlace = getPlace(track).then(at => {
       if (gone || start.current.picked || !(at > 0) || !(at < (track.secs || Infinity) - 5)) return;
       start.current.at = at;
       if (!isReady()) setElapsed(at);
@@ -71,14 +70,14 @@ export function PlayerBar({ track, isPlaying, setIsPlaying, tracks, setTrack, na
       if (!scrubbing.current && isReady()) {
         setElapsed(audio.currentTime);
         if (Math.round(audio.currentTime) % 5 === 0 && audio.currentTime > 0) {
-          store.set(`progress:${track.id}`, String(audio.currentTime));
+          setPlace(track, audio.currentTime);
         }
       }
     };
 
     const onEnded = () => {
       // Clear saved position when track finishes
-      store.set(`progress:${track.id}`, "0");
+      setPlace(track, 0);
       if (!tracks.length) return;
       const idx  = tracks.findIndex(t => t.id === track.id);
       const next = tracks[(idx + 1) % tracks.length];
@@ -100,7 +99,7 @@ export function PlayerBar({ track, isPlaying, setIsPlaying, tracks, setTrack, na
       gone = true;
       // Save position when unmounting / switching tracks
       const at = isReady() ? audio.currentTime : start.current.picked ? start.current.at : 0;
-      if (at > 0) store.set(`progress:${track.id}`, String(at));
+      if (at > 0) setPlace(track, at);
       audio.removeEventListener("canplay",        onCanPlay);
       audio.removeEventListener("timeupdate",     onTime);
       audio.removeEventListener("loadedmetadata", onMeta);
@@ -204,7 +203,7 @@ export function PlayerBar({ track, isPlaying, setIsPlaying, tracks, setTrack, na
         const audio = audioRef.current;
         if (audio) {
           audio.pause();
-          if (track?.id && audio.currentTime > 0) store.set(`progress:${track.id}`, String(audio.currentTime));
+          if (track?.id && audio.currentTime > 0) setPlace(track, audio.currentTime);
         }
         setIsPlaying(false);
       },
