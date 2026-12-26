@@ -12,30 +12,63 @@ export function PlayerBar({ track, isPlaying, setIsPlaying, tracks, setTrack, na
   const isPlayingRef = useRef(isPlaying);
   isPlayingRef.current = isPlaying;
 
+  // A recording is fetched only when someone presses play: opening the site costs nothing.
+  // Until then `start` holds the place it will begin from: the saved place, or one
+  // picked on the progress bar (`picked`), which always wins.
+  const loadedSrc = useRef(null);
+  const start     = useRef({ at: 0, picked: false });
+  const isReady   = () => !!loadedSrc.current && audioRef.current?.readyState >= 1;
+  const ensureLoaded = () => {
+    const audio = audioRef.current;
+    if (!audio || !track?.src) return;
+    if (loadedSrc.current === track.src && !audio.error) return;
+    // Fetching again after the connection dropped: carry on from where it stopped
+    if (loadedSrc.current === track.src && audio.currentTime > 0) start.current = { at: audio.currentTime, picked: true };
+    loadedSrc.current = track.src;
+    audio.src = track.src;
+    audio.load();
+  };
+  const position = () => (isReady() ? audioRef.current.currentTime : start.current.at);
+  const moveTo = (t) => {
+    if (isReady()) audioRef.current.currentTime = t;
+    else start.current = { at: t, picked: true };
+    setElapsed(t);
+  };
+  // Loading a recording interrupts a play that was still waiting; that is not a failure to play
+  const playFailed = (e) => { if (e?.name !== "AbortError") setIsPlaying(false); };
+
   // Load track + wire events
   useEffect(() => {
     const audio = audioRef.current;
     if (!audio) return;
     setElapsed(0);
-    setDuration(0);
-    if (!track?.src) { audio.src = ""; return; }
+    setDuration(track?.secs || 0);
+    start.current = { at: 0, picked: false };
+    if (!track?.src) { loadedSrc.current = null; audio.src = ""; return; }
+    let gone = false;
 
-    // Restore saved position after metadata loads
+    // Show the saved position straight away
+    const savedPlace = store.get(`progress:${track.id}`).then(saved => {
+      const at = parseFloat(saved);
+      if (gone || start.current.picked || !(at > 0) || !(at < (track.secs || Infinity) - 5)) return;
+      start.current.at = at;
+      if (!isReady()) setElapsed(at);
+    }).catch(() => {});
+
+    // Go to the starting position after metadata loads
     const onMeta = async () => {
-      setDuration(isFinite(audio.duration) ? audio.duration : 0);
-      try {
-        const saved = await store.get(`progress:${track.id}`);
-        if (saved && parseFloat(saved) > 0 && parseFloat(saved) < audio.duration - 5) {
-          audio.currentTime = parseFloat(saved);
-        }
-      } catch {}
+      setDuration(isFinite(audio.duration) ? audio.duration : track.secs || 0);
+      await savedPlace;
+      if (gone) return;
+      const { at, picked } = start.current;
+      if (at > 0 && (picked || at < audio.duration - 5)) audio.currentTime = Math.min(at, audio.duration);
     };
 
-    const onCanPlay = () => { if (isPlayingRef.current) audio.play().catch(() => setIsPlaying(false)); };
+    const onCanPlay = () => { if (isPlayingRef.current) audio.play().catch(playFailed); };
 
     // Save position every 5 seconds while playing
     const onTime = () => {
-      if (!scrubbing.current) {
+      if (!scrubbing.current && isReady()) {
         setElapsed(audio.currentTime);
         if (Math.round(audio.currentTime) % 5 === 0 && audio.currentTime > 0) {
           store.set(`progress:${track.id}`, String(audio.currentTime));
@@ -52,29 +85,34 @@ export function PlayerBar({ track, isPlaying, setIsPlaying, tracks, setTrack, na
       setTrack(next); setIsPlaying(true);
     };
 
-    audio.src = track.src;
-    audio.load();
+    if (isPlayingRef.current) ensureLoaded();
+    else if (loadedSrc.current && loadedSrc.current !== track.src) {
+      // Another book was chosen without playing it: let go of the last one
+      loadedSrc.current = null;
+      audio.removeAttribute("src");
+      audio.load();
+    }
     audio.addEventListener("canplay",        onCanPlay);
     audio.addEventListener("timeupdate",     onTime);
     audio.addEventListener("loadedmetadata", onMeta);
     audio.addEventListener("ended",          onEnded);
     return () => {
+      gone = true;
       // Save position when unmounting / switching tracks
-      if (audio.currentTime > 0) {
-        store.set(`progress:${track.id}`, String(audio.currentTime));
-      }
+      const at = isReady() ? audio.currentTime : start.current.picked ? start.current.at : 0;
+      if (at > 0) store.set(`progress:${track.id}`, String(at));
       audio.removeEventListener("canplay",        onCanPlay);
       audio.removeEventListener("timeupdate",     onTime);
       audio.removeEventListener("loadedmetadata", onMeta);
       audio.removeEventListener("ended",          onEnded);
     };
-  }, [track]);
+  }, [track]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Play/pause
   useEffect(() => {
     const audio = audioRef.current;
     if (!audio || !track?.src) return;
-    if (isPlaying) audio.play().catch(() => setIsPlaying(false));
+    if (isPlaying) { ensureLoaded(); audio.play().catch(playFailed); }
     else           audio.pause();
   }, [isPlaying]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -159,7 +197,7 @@ export function PlayerBar({ track, isPlaying, setIsPlaying, tracks, setTrack, na
     const handlers = {
       play: () => {
         const audio = audioRef.current;
-        if (audio && track?.src) audio.play().catch(() => {});
+        if (audio && track?.src) { ensureLoaded(); audio.play().catch(() => {}); }
         setIsPlaying(true);
       },
       pause: () => {
@@ -205,8 +243,7 @@ export function PlayerBar({ track, isPlaying, setIsPlaying, tracks, setTrack, na
   const nudge = (secs) => {
     const audio = audioRef.current;
     if (!audio || !duration) return;
-    audio.currentTime = Math.max(0, Math.min(duration, audio.currentTime + secs));
-    setElapsed(audio.currentTime);
+    moveTo(Math.max(0, Math.min(duration, position() + secs)));
   };
 
   // Progress bar: click to seek + drag to scrub (mouse + touch)
@@ -220,8 +257,7 @@ export function PlayerBar({ track, isPlaying, setIsPlaying, tracks, setTrack, na
     const rect = barRef.current.getBoundingClientRect();
     const pct  = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
     const t    = pct * dur;
-    audio.currentTime = t;
-    setElapsed(t);
+    moveTo(t);
   };
   const onBarMouseDown = (e) => {
     scrubbing.current = true;
