@@ -93,12 +93,6 @@ export function AudioPage({ currentTrack, setCurrentTrack, isPlaying, setIsPlayi
         <div><span style={{color:"var(--text)"}}>Audio recordings:</span>{" "}
           <a href="https://www.youtube.com/@TraditionalCatholicAudiobooks" target="_blank" rel="noreferrer"
             style={{color:"var(--muted)",textDecoration:"underline"}}>Traditional Catholic Audiobooks</a>
-          {" · "}
-          <a href="https://www.youtube.com/@MultiBurtons" target="_blank" rel="noreferrer"
-            style={{color:"var(--muted)",textDecoration:"underline"}}>MultiBurtons</a>
-          {" · "}
-          <a href="https://www.youtube.com/@alfredus_magnus" target="_blank" rel="noreferrer"
-            style={{color:"var(--muted)",textDecoration:"underline"}}>alfredus magnus</a>
         </div>
         <div><span style={{color:"var(--text)"}}>3D models:</span>{" "}
           <a href="https://free3d.com/3d-model/male-base-mesh-arshlevon-sizes-22492.html" target="_blank" rel="noreferrer"
