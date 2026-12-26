@@ -947,6 +947,56 @@ const requireAdmin = async (req, res, next) => {
   }
 };
 
+// ── Bible recordings ───────────────────────────────────────────────────────────
+// They sit in a private Cloudflare R2 bucket that nobody can open directly. Approved
+// members get an address for each book that works for BIBLE_LINK_SECONDS; the key that
+// signs them stays here on the server and is allowed only to read that one bucket.
+const R2_HOST   = `${process.env.R2_ACCOUNT_ID || "7066758ed99da2c703a9a39d4de07834"}.r2.cloudflarestorage.com`;
+const R2_BUCKET = process.env.R2_BUCKET || "bible-audio";
+const BIBLE_LINK_SECONDS = 48 * 60 * 60;
+const BIBLE_FILES = [
+  "Genesis", "Exodus", "Leviticus", "Numbers", "Deuteronomy", "Josue",
+  "Judges", "Ruth", "I-Kings", "II-Kings", "III-Kings", "IV-Kings",
+  "I-Paralipomenon", "II-Paralipomenon", "I-Esdras", "II-Esdras", "Tobias", "Judith",
+  "Esther", "Job", "Psalms", "Proverbs", "Ecclesiastes", "Canticle-of-Canticles",
+  "Wisdom", "Ecclesiasticus", "Isaias", "Jeremias", "Lamentations", "Baruch",
+  "Ezekiel", "Daniel", "Osee", "Joel", "Amos", "Abdias",
+  "Jonas", "Micheas", "Nahum", "Habacuc", "Sophonias", "Aggeus",
+  "Zacharias", "Malachias", "I-Machabees", "II-Machabees", "Matthew", "Mark",
+  "Luke", "John", "Acts", "Romans", "I-Corinthians", "II-Corinthians",
+  "Galatians", "Ephesians", "Philippians", "Colossians", "I-Thessalonians", "II-Thessalonians",
+  "I-Timothy", "II-Timothy", "Titus", "Philemon", "Hebrews", "James",
+  "I-Peter", "II-Peter", "I-John", "II-John", "III-John", "Jude",
+  "Apocalypse",
+].map(name => `${name}.mp3`);
+
+// Signs a read-only address (AWS Signature Version 4, which R2 uses)
+function signBibleLink(file, now = new Date()) {
+  const crypto = require("crypto");
+  const hmac   = (key, text) => crypto.createHmac("sha256", key).update(text).digest();
+  const stamp  = now.toISOString().replace(/[-:]|\.\d{3}/g, "");
+  const scope  = `${stamp.slice(0, 8)}/auto/s3/aws4_request`;
+  const path   = `/${R2_BUCKET}/${encodeURIComponent(file)}`;
+  const query  = [
+    ["X-Amz-Algorithm", "AWS4-HMAC-SHA256"],
+    ["X-Amz-Credential", `${process.env.R2_ACCESS_KEY_ID}/${scope}`],
+    ["X-Amz-Date", stamp],
+    ["X-Amz-Expires", String(BIBLE_LINK_SECONDS)],
+    ["X-Amz-SignedHeaders", "host"],
+  ].map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join("&");
+  const request = ["GET", path, query, `host:${R2_HOST}\n`, "host", "UNSIGNED-PAYLOAD"].join("\n");
+  const toSign  = ["AWS4-HMAC-SHA256", stamp, scope, crypto.createHash("sha256").update(request).digest("hex")].join("\n");
+  const key     = ["auto", "s3", "aws4_request"].reduce(hmac, hmac(`AWS4${process.env.R2_SECRET_ACCESS_KEY}`, stamp.slice(0, 8)));
+  return `https://${R2_HOST}${path}?${query}&X-Amz-Signature=${hmac(key, toSign).toString("hex")}`;
+}
+
+app.get("/api/bible/links", requireAuth, requireMember, (req, res) => {
+  if (!process.env.R2_ACCESS_KEY_ID || !process.env.R2_SECRET_ACCESS_KEY)
+    return res.status(503).json({ error: "The Bible recordings are not set up yet." });
+  res.set("Cache-Control", "no-store");
+  res.json({ seconds: BIBLE_LINK_SECONDS, links: Object.fromEntries(BIBLE_FILES.map(f => [f, signBibleLink(f)])) });
+});
+
 // ── Helper: load reactions for an array of message ids ────────────────────────
 // In global chat a member with an alias is listed under it, as his messages are; chapter
 // chat uses real names. The viewer's own reactions always come back under his real name,
