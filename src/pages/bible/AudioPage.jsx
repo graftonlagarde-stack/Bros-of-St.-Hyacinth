@@ -49,7 +49,10 @@ export function AudioPage({ currentTrack, setCurrentTrack, isPlaying, setIsPlayi
 
         <div className="card" style={{background:"linear-gradient(160deg,rgba(0,22,13,0.55) 0%,rgba(0,7,4,0.35) 50%,rgba(0,3,2,0.42) 100%)"}}>
           <div style={{marginBottom:12}}>
-            <div className="card-title" style={{marginBottom:0}}>New Testament</div>
+            <div className="card-title" style={{marginBottom:0}}>
+              New Testament
+              <span style={{marginLeft:"auto", fontFamily:"'Rajdhani',sans-serif", fontSize:12, fontWeight:500, letterSpacing:0.3, lineHeight:1, textTransform:"none", textShadow:"none", color:"rgba(190,255,215,0.75)"}}>Read by an AI voice</span>
+            </div>
           </div>
           {tracks.filter(t => t.id >= 47).map((t, i) => {
             const active = currentTrack?.id === t.id;

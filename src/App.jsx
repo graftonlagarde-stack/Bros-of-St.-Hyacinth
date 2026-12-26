@@ -4,6 +4,7 @@ import { usePushNotifications } from "./lib/push";
 import { API_BASE, api, store } from "./lib/api";
 import { bodyWeightScroll } from "./lib/exercises";
 import { PERMANENT_TRACKS } from "./pages/bible/tracks";
+import { refreshLinks, clearLinks } from "./pages/bible/links";
 import { PlayerBar } from "./player/PlayerBar";
 import { Floor } from "./scene/Floor";
 import { Orb, OrbDial } from "./scene/Orb";
@@ -114,8 +115,8 @@ export default function App() {
   }, []);
 
   const goToWorkout = useCallback(() => { bodyWeightScroll.pending = true; handleSetPage("workout"); }, [handleSetPage]);
-  const handleDeleted = useCallback(() => { api.clearToken(); setUser(null); }, []);
-  const handleLogout  = useCallback(() => { api.clearToken(); setUser(null); setPage("workout"); }, []);
+  const handleDeleted = useCallback(() => { api.clearToken(); clearLinks(); setUser(null); }, []);
+  const handleLogout  = useCallback(() => { api.clearToken(); clearLinks(); setUser(null); setPage("workout"); }, []);
   const handleAvatar  = useCallback((url) => setUser(u => ({ ...u, avatarUrl: url })), []);
   const handleAlias   = useCallback((alias) => setUser(u => ({ ...u, ...alias })), []);
 
@@ -126,6 +127,17 @@ export default function App() {
     const t = setTimeout(warmAll, 1200);
     return () => clearTimeout(t);
   }, [signedIn]);
+
+  // Approved members: have the Bible recordings' temporary addresses ready before play is
+  // pressed, and fresh ones when the app comes back after a long while
+  const isMember = !!user && user.role !== "new_user";
+  useEffect(() => {
+    if (!isMember) return;
+    const refresh = () => { if (!document.hidden) refreshLinks().catch(() => {}); };
+    refresh();
+    document.addEventListener("visibilitychange", refresh);
+    return () => document.removeEventListener("visibilitychange", refresh);
+  }, [isMember]);
 
   // Also clear badge if user is already on boards and the app comes back into focus
   useEffect(() => {
@@ -149,7 +161,7 @@ export default function App() {
 
   // Pending "new user" accounts don't get the community-facing pages until an
   // admin/arch-admin approves them (see isNewUser above).
-  const GATED_NAV_IDS = ["topcharts", "boards", "meet", "rule"];
+  const GATED_NAV_IDS = ["topcharts", "boards", "meet", "audio", "rule"];
   const navItems = [
     { id: "workout",   label: "Workout" },
     { id: "topcharts", label: "Top Charts" },
@@ -269,13 +281,13 @@ export default function App() {
               <MeetPage currentUser={user} onCallActive={setInCall} />
             </div>
           )}
-          {page === "audio" && <AudioPage currentTrack={currentTrack} setCurrentTrack={setCurrentTrack} isPlaying={isPlaying} setIsPlaying={setIsPlaying} />}
+          {page === "audio" && !isNewUser && <AudioPage currentTrack={currentTrack} setCurrentTrack={setCurrentTrack} isPlaying={isPlaying} setIsPlaying={setIsPlaying} />}
           {page === "rule" && !isNewUser && <RulePage user={user} />}
           {page === "profile" && <ProfilePage user={user} onDeleted={handleDeleted} onLogout={handleLogout} onAvatarUpdate={handleAvatar} onAliasUpdate={handleAlias} />}
         </div>
         <Scene figure={page === "meet" && inCall ? null : FIGURES[page] ?? null} isMobile={isMobile} />
       </div>
-      {currentTrack && <PlayerBar track={currentTrack} isPlaying={isPlaying} setIsPlaying={setIsPlaying} tracks={PERMANENT_TRACKS} setTrack={setCurrentTrack} navExpanded={navExpanded} />}
+      {currentTrack && !isNewUser && <PlayerBar track={currentTrack} isPlaying={isPlaying} setIsPlaying={setIsPlaying} tracks={PERMANENT_TRACKS} setTrack={setCurrentTrack} navExpanded={navExpanded} />}
     </>
   );
 }

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { getPlace, setPlace } from "../pages/bible/places";
+import { linkFor, loadLinks } from "../pages/bible/links";
 import { fmtTime } from "../lib/format";
 
 export function PlayerBar({ track, isPlaying, setIsPlaying, tracks, setTrack, navExpanded }) {
@@ -16,17 +17,31 @@ export function PlayerBar({ track, isPlaying, setIsPlaying, tracks, setTrack, na
   // Until then `start` holds the place it will begin from: the saved place, or one
   // picked on the progress bar (`picked`), which always wins.
   const loadedSrc = useRef(null);
+  const loadedAt  = useRef(0);
   const start     = useRef({ at: 0, picked: false });
   const isReady   = () => !!loadedSrc.current && audioRef.current?.readyState >= 1;
+  const trackRef  = useRef(track);
+  trackRef.current = track;
+  // Returns false while the recording's address is still on its way; it then plays by itself
   const ensureLoaded = () => {
     const audio = audioRef.current;
-    if (!audio || !track?.src) return;
-    if (loadedSrc.current === track.src && !audio.error) return;
+    if (!audio || !track?.src) return false;
+    // An address works for 24 to 48 hours: a book left paused for a day gets a fresh one
+    if (loadedSrc.current === track.src && !audio.error && Date.now() - loadedAt.current < 24 * 60 * 60 * 1000) return true;
+    const url = linkFor(track.src);
+    if (!url) {
+      loadLinks().then(() => {
+        if (trackRef.current?.src === track.src && isPlayingRef.current && linkFor(track.src)) ensureLoaded();
+      }).catch(() => { if (trackRef.current?.src === track.src) setIsPlaying(false); });
+      return false;
+    }
     // Fetching again after the connection dropped: carry on from where it stopped
     if (loadedSrc.current === track.src && audio.currentTime > 0) start.current = { at: audio.currentTime, picked: true };
     loadedSrc.current = track.src;
-    audio.src = track.src;
+    loadedAt.current = Date.now();
+    audio.src = url;
     audio.load();
+    return true;
   };
   const position = () => (isReady() ? audioRef.current.currentTime : start.current.at);
   const moveTo = (t) => {
@@ -111,7 +126,7 @@ export function PlayerBar({ track, isPlaying, setIsPlaying, tracks, setTrack, na
   useEffect(() => {
     const audio = audioRef.current;
     if (!audio || !track?.src) return;
-    if (isPlaying) { ensureLoaded(); audio.play().catch(playFailed); }
+    if (isPlaying) { if (ensureLoaded()) audio.play().catch(playFailed); }
     else           audio.pause();
   }, [isPlaying]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -196,7 +211,7 @@ export function PlayerBar({ track, isPlaying, setIsPlaying, tracks, setTrack, na
     const handlers = {
       play: () => {
         const audio = audioRef.current;
-        if (audio && track?.src) { ensureLoaded(); audio.play().catch(() => {}); }
+        if (audio && track?.src && ensureLoaded()) audio.play().catch(() => {});
         setIsPlaying(true);
       },
       pause: () => {
