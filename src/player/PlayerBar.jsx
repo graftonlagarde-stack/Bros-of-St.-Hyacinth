@@ -81,8 +81,14 @@ export function PlayerBar({ track, isPlaying, setIsPlaying, tracks, setTrack, na
   // Volume
   useEffect(() => { if (audioRef.current) audioRef.current.volume = volume; }, [volume]);
 
-  // Playback speed
-  useEffect(() => { if (audioRef.current) audioRef.current.playbackRate = speed; }, [speed]);
+  // Playback speed. Loading another book sets the rate back to the default rate,
+  // so the default is set too: the chosen speed then carries over to the next book.
+  useEffect(() => {
+    const audio = audioRef.current;
+    if (!audio) return;
+    audio.defaultPlaybackRate = speed;
+    audio.playbackRate = speed;
+  }, [speed]);
 
   // ── Lock screen / Control Centre (Media Session API) ──────────────────────
   const hasMediaSession = typeof navigator !== "undefined" && "mediaSession" in navigator;
