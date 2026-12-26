@@ -200,6 +200,14 @@ async function deleteMessageMedia(row) {
   }
 }
 
+// The Bible recordings are never cleaned up. Files added through Cloudinary's own website
+// sit in the bible-audio folder but get an address without the folder's name (for example
+// "Ruth-trimmed_nrc9lb"), so the folder and the "-trimmed" name each protect a file too.
+const isBibleAudio = (asset) =>
+  asset.public_id.startsWith("bible-audio/") ||
+  asset.asset_folder === "bible-audio" ||
+  /^[A-Za-z-]+-trimmed(_[a-z0-9]+)?$/.test(asset.public_id);
+
 async function purgeOrphanCloudinaryAssets() {
   try {
     const { rows } = await db.query(
@@ -243,7 +251,7 @@ async function purgeOrphanCloudinaryAssets() {
         const result = await cloudinary.api.resources(params);
         for (const asset of result.resources) {
           if (resourceType === "image") existingImageIds.add(asset.public_id);
-          if (asset.public_id.startsWith("bible-audio/")) continue;
+          if (isBibleAudio(asset)) continue;
           if (!knownIds.has(asset.public_id)) {
             try {
               await cloudinary.uploader.destroy(asset.public_id, { resource_type: resourceType });
