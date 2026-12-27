@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { EMOJI_CATEGORIES, EMOJI_CAT_ICONS, EMOJI_NAMES } from "./emoji";
 
@@ -22,6 +22,26 @@ const quickRow = (username) => {
   return row.slice(0, 11);
 };
 
+// Covers the part of the screen the phone's keyboard leaves free. On iPhones the keyboard lies
+// over the page, so anything pinned to the bottom of the page itself ends up behind it.
+function AboveKeyboard({ zIndex, children }) {
+  const [free, setFree] = useState(null); // { top, height }, or null for the whole screen
+  useLayoutEffect(() => {
+    const vv = window.visualViewport;
+    if (!vv) return;
+    const read = () => setFree(vv.scale > 1.01 ? null : { top: vv.offsetTop, height: vv.height });
+    read();
+    vv.addEventListener("resize", read);
+    vv.addEventListener("scroll", read);
+    return () => { vv.removeEventListener("resize", read); vv.removeEventListener("scroll", read); };
+  }, []);
+  return (
+    <div style={{ position:"fixed", left:0, right:0, zIndex, pointerEvents:"none", ...(free || { top:0, bottom:0 }) }}>
+      {children}
+    </div>
+  );
+}
+
 // Single row of most-used emoji and a + button
 export function QuickBar({ msg, isMe, isMobile, username, act }) {
   const [emojis] = useState(() => quickRow(username));
@@ -30,10 +50,10 @@ export function QuickBar({ msg, isMe, isMobile, username, act }) {
       onMouseDown={e => { e.preventDefault(); e.stopPropagation(); }}
       onTouchStart={e => e.stopPropagation()}
       style={isMobile ? {
-        position:"fixed", left:"50%", transform:"translateX(-50%)",
+        position:"absolute", pointerEvents:"auto", left:"50%", transform:"translateX(-50%)",
         bottom: 90,
         background:"#0a1a0e", border:"1px solid rgba(136,255,0,0.25)",
-        borderRadius:24, zIndex:500,
+        borderRadius:24,
         boxShadow:"0 4px 24px rgba(0,0,0,0.8), 0 0 16px rgba(136,255,0,0.08)",
         display:"flex", alignItems:"center", padding:"4px 6px", gap:0,
         overflowX:"auto", scrollbarWidth:"none",
@@ -74,16 +94,18 @@ export function QuickBar({ msg, isMe, isMobile, username, act }) {
       </button>
     </div>
   );
-  return isMobile ? createPortal(bar, document.body) : bar;
+  return isMobile ? createPortal(<AboveKeyboard zIndex={500}>{bar}</AboveKeyboard>, document.body) : bar;
 }
 
 // Full picker — portal so mobile can be a bottom sheet
 export function FullPicker({ msg, isMe, isMobile, username, closing, act }) {
   const [emojiCatIdx, setEmojiCatIdx] = useState(0);
   const [emojiSearch, setEmojiSearch] = useState("");
+  const [typing, setTyping] = useState(false); // the search box is in use
+  const wanted = emojiSearch.trim().toLowerCase(); // phone keyboards add a space after a word
   const swipeRef = useRef({ y: null, x: null });
-  const filteredEmojis = emojiSearch.trim()
-    ? EMOJI_NAMES.filter(([,n]) => n.includes(emojiSearch.toLowerCase())).map(([e])=>e)
+  const filteredEmojis = wanted
+    ? EMOJI_NAMES.filter(([,n]) => n.includes(wanted)).map(([e])=>e)
     : EMOJI_CATEGORIES[emojiCatIdx]?.emojis ?? [];
   const swipe = swipeRef.current;
   const HANDLE_ZONE = 44; // px from top of picker — only swipe from handle area
@@ -108,12 +130,12 @@ export function FullPicker({ msg, isMe, isMobile, username, closing, act }) {
     onTouchStart={e => { e.stopPropagation(); onSwipeTouchStart(e); }}
     onTouchEnd={onSwipeTouchEnd}
     style={isMobile ? {
-      position:"fixed", left:0, right:0, bottom:0,
+      position:"absolute", left:0, right:0, bottom:0, pointerEvents:"auto",
       background:"#0a1a0e", borderTop:"1px solid rgba(136,255,0,0.25)",
       borderRadius:"16px 16px 0 0",
       boxShadow:"0 -8px 40px rgba(0,0,0,0.9)",
-      zIndex:1000, display:"flex", flexDirection:"column",
-      maxHeight:"62vh",
+      display:"flex", flexDirection:"column",
+      maxHeight: typing ? "calc(100% - 12px)" : "62vh",
       animation: `${closing ? "emojiPickerSlideOut" : "emojiPickerSlideIn"} 0.24s cubic-bezier(0.32,0,0.67,0) both`,
     } : {
       position:"absolute", bottom:"calc(100% + 4px)", [isMe?"right":"left"]:0,
@@ -123,6 +145,8 @@ export function FullPicker({ msg, isMe, isMobile, username, closing, act }) {
       width:300, display:"flex", flexDirection:"column",
       maxHeight:420,
     }}>
+    {/* Carries the panel on down behind the keyboard and the browser's bar, which let the page show through */}
+    {isMobile && <div style={{ position:"absolute", top:"100%", left:0, right:0, height:"100vh", background:"#0a1a0e" }} />}
     {/* Mobile drag handle */}
     {isMobile && (
       <div style={{ display:"flex", justifyContent:"center", padding:"10px 0 4px" }}>
@@ -136,9 +160,11 @@ export function FullPicker({ msg, isMe, isMobile, username, closing, act }) {
         placeholder="Search emoji…"
         value={emojiSearch}
         onChange={e => setEmojiSearch(e.target.value)}
+        onFocus={() => setTyping(true)}
+        onBlur={() => setTyping(false)}
         onMouseDown={e => e.stopPropagation()}
         onTouchStart={e => e.stopPropagation()}
-        autoComplete="off"
+        autoComplete="off" autoCorrect="off" autoCapitalize="none" spellCheck={false}
         style={{
           width:"100%", boxSizing:"border-box",
           background:"rgba(255,255,255,0.07)", border:"1px solid rgba(136,255,0,0.2)",
@@ -172,7 +198,7 @@ export function FullPicker({ msg, isMe, isMobile, username, closing, act }) {
         preventing emoji DOM nodes from being reused across categories */}
     <div
       key={emojiSearch.trim() ? "search" : `cat-${emojiCatIdx}`}
-      style={{ display:"flex", flexWrap:"wrap", overflowY:"auto", padding:6, gap:0, height: isMobile ? 260 : 200, alignContent:"flex-start" }}>
+      style={{ display:"flex", flexWrap:"wrap", overflowY:"auto", padding:6, gap:0, height: isMobile ? 252 : 200, alignContent:"flex-start" }}>
       {filteredEmojis.length === 0
         ? <div style={{ color:"var(--muted)", fontSize:13, padding:12 }}>No results</div>
         : filteredEmojis.map((e, ei) => (
@@ -200,7 +226,7 @@ export function FullPicker({ msg, isMe, isMobile, username, closing, act }) {
           {/* Backdrop */}
           <div onClick={() => act.closeFull()}
             style={{ position:"fixed", inset:0, background:"rgba(0,0,0,0.5)", zIndex:999 }} />
-          {pickerContent}
+          <AboveKeyboard zIndex={1000}>{pickerContent}</AboveKeyboard>
         </>,
         document.body
       )
