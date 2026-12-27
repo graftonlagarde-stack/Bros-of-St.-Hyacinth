@@ -1680,7 +1680,7 @@
     .player-bar.phone { padding: 6px 18px calc(16px + env(safe-area-inset-bottom)) !important; gap: 0 !important; transition: transform .5s cubic-bezier(.3,0,.1,1), opacity .4s ease; }
     .player-bar.phone.with-words { pointer-events: auto; }
     .player-bar.phone > * { pointer-events: all; position: relative; }
-    .ph-name { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+    .ph-name { display: flex; align-items: center; }
     .ph-name .track-title { font-size: 11px; text-align: center; }
     .ph-name .ctrl-btn { width: 44px !important; height: 34px !important; font-size: 13px; }
     .ph-line { height: 30px; margin: 0 2px; cursor: pointer; touch-action: none; }
@@ -1698,6 +1698,11 @@
 
     .ph-name { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
     .ph-name .track-title { display: flex; justify-content: center; gap: 9px; min-width: 0; letter-spacing: 1.6px; } .ph-name .track-title span { overflow: hidden; text-overflow: ellipsis; }
+    /* On the menu the name stands at the left, without the arrows */
+    .ph-name s { flex: 1 1 0; min-width: 0; } .ph-name .track-title { margin: 0 10px; max-width: calc(100% - 108px); }
+    .glide .ph-name s, .glide .ph-name .track-title, .glide .ph-name .ctrl-btn { transition: max-width .4s cubic-bezier(.4,0,.2,1), flex-grow .4s cubic-bezier(.4,0,.2,1), margin .4s cubic-bezier(.4,0,.2,1), width .4s cubic-bezier(.4,0,.2,1), opacity .15s ease, visibility .4s; }
+    .on-menu .ph-name .ctrl-btn { width: 0 !important; min-width: 0; padding: 0; overflow: hidden; opacity: 0; visibility: hidden; }
+    .on-menu .ph-name .ctrl-btn + s { flex-grow: 0; } .on-menu .ph-name .track-title { margin: 0 2px; max-width: 62%; }
     .ph-name .track-title b { flex: none; color: #a4ff2e; -webkit-text-fill-color: #a4ff2e; } .ph-name .track-title b::before { content: '·'; margin-right: 9px; opacity: .6; }
     .ph-line u { transition: width .15s, height .15s; } .ph-line u.big { width: 22px; height: 22px; box-shadow: 0 0 12px #00ff99, 0 0 28px rgba(136,255,0,.8); }
     .ph-name .track-title, .ph-name .ctrl-btn { transition: opacity .15s ease; } .dragging .ph-name .track-title, .dragging .ph-name .ctrl-btn { opacity: 0; } /* the bubble says it */

@@ -7,6 +7,7 @@ import PlayDial from "./PlayDial";
 import { chaptersOf } from "../pages/bible/readBooks";
 
 export function PlayerBar({ track, isPlaying, setIsPlaying, tracks, setTrack, navExpanded, isMobile, reading }) {
+  const phoneLook = useRef({ menu: true, seen: true, glide: false });
   const audioRef     = useRef(null);
   const scrubbing    = useRef(false);
   const [elapsed, setElapsed]   = useState(0);
@@ -355,12 +356,21 @@ export function PlayerBar({ track, isPlaying, setIsPlaying, tracks, setTrack, na
   const isPsalms = track?.title === "Psalms";
   const toBookTip = toBook && <div className={"ph-tip " + (toBook.dir > 0 ? "right" : "left")}><small>{toBook.dir > 0 ? "NEXT BOOK" : "PREVIOUS BOOK"}</small>{toBook.title}</div>;
 
+  // Phones: on the menu the book's name stands at the left and the arrows make way for the figure
+  // behind; with the words it is centred between them. Going by way of the books, the player is hidden
+  // and simply comes back in the other layout. Only the orb leads straight across: then the name glides.
+  const look = phoneLook.current, menu = navExpanded || (!reading && look.menu), seen = navExpanded || reading;
+  if (menu !== look.menu) look.glide = look.seen;
+  look.menu = menu; look.seen = seen;
+
   if (isMobile) return (
-    <div className={`player-bar phone${navExpanded || reading ? "" : " retracted"}${reading ? " with-words" : ""}${drag ? " dragging" : ""}`}>
+    <div className={`player-bar phone${navExpanded || reading ? "" : " retracted"}${reading ? " with-words" : ""}${menu ? " on-menu" : ""}${look.glide ? " glide" : ""}${drag ? " dragging" : ""}`}>
       <audio ref={audioRef} preload="auto" />
       <div className="ph-name">
         <button className="ctrl-btn" {...arrow(-1)} disabled={noSrc} title="Previous chapter (hold: previous book)">{"⏮\uFE0E"}</button>
+        <s />
         <div className="track-title"><span>{track?.title ?? "—"}</span>{chapters.length > 1 && <b>{isPsalms ? "" : "CH "}{chapters[chapterAt(elapsed)].c}</b>}</div>
+        <s />
         <button className="ctrl-btn" {...arrow(1)} disabled={noSrc} title="Next chapter (hold: next book)">{"⏭\uFE0E"}</button>
         {toBookTip}
       </div>
