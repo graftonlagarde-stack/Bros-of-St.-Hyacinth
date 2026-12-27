@@ -305,7 +305,7 @@ export default function App() {
           )}
           {page === "audio" && !isNewUser && <AudioPage currentTrack={currentTrack} setCurrentTrack={setCurrentTrack} isPlaying={isPlaying} setIsPlaying={setIsPlaying} reading={reading} setReading={setReading} shown={!navExpanded} />}
           {page === "rule" && pages.includes("rule") && <RulePage user={user} />}
-          {page === "profile" && <ProfilePage user={user} onDeleted={handleDeleted} onLogout={handleLogout} onAvatarUpdate={handleAvatar} onAliasUpdate={handleAlias} />}
+          {page === "profile" && <ProfilePage user={user} onDeleted={handleDeleted} onLogout={handleLogout} onAvatarUpdate={handleAvatar} onAliasUpdate={handleAlias} onUserUpdate={handleAlias} />}
         </div>
         <Scene figure={page === "meet" && inCall ? null : FIGURES[page] ?? null} isMobile={isMobile} />
       </div>

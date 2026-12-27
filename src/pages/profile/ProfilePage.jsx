@@ -9,7 +9,7 @@ import { ProposalCard, StartChapter } from "./ChapterProposals";
 import { SetHistory } from "../workout/SetHistory";
 import PageTitle from "../../components/PageTitle";
 
-export function ProfilePage({ user, onDeleted, onLogout, onAvatarUpdate, onAliasUpdate }) {
+export function ProfilePage({ user, onDeleted, onLogout, onAvatarUpdate, onAliasUpdate, onUserUpdate }) {
   const isMobile = useIsMobile();
   const isArchAdmin = user.role === "arch_admin";
   const isAdmin = user.role === "arch_admin" || user.role === "admin";
@@ -72,6 +72,13 @@ export function ProfilePage({ user, onDeleted, onLogout, onAvatarUpdate, onAlias
     if (!membership || membership.status !== "approved") return;
     api.getChapterRequests(membership.chapter_id).then(setRequests).catch(() => {});
   }, [membership]);
+
+  // Became, or stopped being, a chapter's admin while the page was open: show the right things
+  const runsChapter = membership?.status === "approved" && membership.role === "admin";
+  useEffect(() => {
+    if (membership === undefined || isArchAdmin || isNewUser || runsChapter === (user.role === "admin")) return;
+    api.me().then(({ user: u }) => onUserUpdate(u)).catch(() => {});
+  }, [membership, runsChapter]);
 
   // Poll membership and pending requests every 30 seconds
   usePolling(() => {
@@ -137,6 +144,20 @@ export function ProfilePage({ user, onDeleted, onLogout, onAvatarUpdate, onAlias
         const m = await api.getMyMembership();
         setMembership(m);
       }
+    } catch (err) { setChapterMsg(err.message); }
+  };
+
+  const handleHandOver = async (userId, name) => {
+    if (!window.confirm(`Are you sure you want to transfer the admin role to ${name}? ${isArchAdmin ? "You will become an ordinary member of it."
+      : "You will lose your admin powers and become an ordinary member. Only the new admin or the arch-admin can change this back."}`)) return;
+    setChapterMsg("");
+    try {
+      await api.assignChapterAdmin(membership.chapter_id, userId);
+      setMembership(await api.getMyMembership());
+      setRequests([]);
+      setChapters(await api.getChapters());
+      setAdminsChanged(n => n + 1);
+      setChapterMsg(`${name} is now the chapter's admin.`);
     } catch (err) { setChapterMsg(err.message); }
   };
 
@@ -391,11 +412,16 @@ export function ProfilePage({ user, onDeleted, onLogout, onAvatarUpdate, onAlias
                   <span style={{fontSize:13,fontWeight:600}}>{m.displayName}</span>
                   {m.role==="admin" && <span style={{fontSize:10,color:"#88ff00",marginLeft:8,
                     fontFamily:"'Orbitron',sans-serif",letterSpacing:1}}>ADMIN</span>}
+                  {m.semi && <span style={{fontSize:10,color:"#cc9955",marginLeft:8,
+                    fontFamily:"'Orbitron',sans-serif",letterSpacing:1}}>SEMI</span>}
                 </div>
                 {/* Chapter admin can correct members' sets, and remove non-admin members */}
-                <div style={{display:"flex",gap:6}}>
+                <div style={{display:"flex",gap:6,flexWrap:"wrap",justifyContent:"flex-end"}}>
                 {membership.role==="admin" && m.id!==user.id && (
                   <button className="btn" style={{fontSize:10,padding:"3px 8px"}} onClick={()=>setLogsOf(m)}>SETS</button>
+                )}
+                {membership.role==="admin" && m.mayLead && (
+                  <button className="btn" style={{fontSize:10,padding:"3px 8px"}} onClick={()=>handleHandOver(m.id, m.displayName)}>MAKE ADMIN</button>
                 )}
                 {membership.role==="admin" && m.role!=="admin" && m.id!==user.id && (
                   <button className="btn" style={{fontSize:10,padding:"3px 8px",color:"#ff4455",
