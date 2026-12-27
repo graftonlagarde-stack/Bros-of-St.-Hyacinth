@@ -55,9 +55,8 @@ export function PlayerBar({ track, isPlaying, setIsPlaying, tracks, setTrack, na
   clock.time = position;
   clock.seek = moveTo;
 
-  // Where each chapter begins, marked on the line (unless there would be a crowd)
+  // Where each chapter begins
   const chapters = useMemo(() => chaptersOf(track), [track]);
-  const marks = chapters.length <= 31 ? chapters.slice(1).map(x => x.at) : [];
   const [drag, setDrag] = useState(false);      // the line is being dragged: show where it would land
   const [toBook, setToBook] = useState(null);   // an arrow is held: the book it leads to
   const [hover, setHover] = useState(null);     // computers: the mouse is over the line, this far along (%)
@@ -355,7 +354,6 @@ export function PlayerBar({ track, isPlaying, setIsPlaying, tracks, setTrack, na
 
   const isPsalms = track?.title === "Psalms";
   const toBookTip = toBook && <div className={"ph-tip " + (toBook.dir > 0 ? "right" : "left")}><small>{toBook.dir > 0 ? "NEXT BOOK" : "PREVIOUS BOOK"}</small>{toBook.title}</div>;
-  const tickMarks = duration > 0 && marks.map(m => <s key={m} style={{left:`${m / duration * 100}%`}} />);
 
   if (isMobile) return (
     <div className={`player-bar phone${navExpanded || reading ? "" : " retracted"}${reading ? " with-words" : ""}${drag ? " dragging" : ""}`}>
@@ -368,7 +366,6 @@ export function PlayerBar({ track, isPlaying, setIsPlaying, tracks, setTrack, na
       </div>
       <div ref={barRef} className="ph-line" onMouseDown={onBarMouseDown}>
         <i style={{width:`${progress}%`}} />
-        {tickMarks}
         <u className={drag ? "big" : ""} style={{left:`${progress}%`}} />
         {drag && <div className="ph-tip" style={{left:`clamp(66px, ${progress}%, calc(100% - 66px))`}}>
           {chapters.length > 1 && <small>{isPsalms ? "PSALM" : "CHAPTER"} {chapters[chapterAt(elapsed)].c}</small>}{fmtLong(elapsed)}
@@ -415,7 +412,6 @@ export function PlayerBar({ track, isPlaying, setIsPlaying, tracks, setTrack, na
             onMouseDown={onBarMouseDown} onMouseMove={over} onMouseLeave={() => setHover(null)}
             style={{cursor: noSrc ? "default" : "pointer", userSelect:"none"}}>
             <div className="progress-fill" style={{width:`${progress}%`, transition: scrubbing.current ? "none" : "width 0.25s linear"}} />
-            {tickMarks}
             {!noSrc && (
               <div style={{
                 position:"absolute", top:"50%", left:`${progress}%`,
