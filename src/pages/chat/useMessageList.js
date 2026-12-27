@@ -15,7 +15,7 @@ const merge = (list, more, gone) => {
   return fresh.length > 0 ? [...fresh, ...list].sort(newestFirst) : list;
 };
 
-// The messages of one chat, newest first. Global and chapter chat each have one.
+// The messages of one chat, newest first. Global, chapter and private chat each have one.
 //   source: { page(before), since(ts), state(from, to) } - how to fetch them; null = no chat
 //   active: whether to keep checking for new ones
 //   inView: gives the messages on or near the screen, whose reactions are kept up to date
@@ -29,6 +29,7 @@ export function useMessageList({ source, active, inView }) {
   const loadNo = useRef(0);        // a newer load makes the answers to older questions void
   const changes = useRef(0);       // counts the user's own changes, see below
   const olderBusy = useRef(false);
+  const from = useRef(null);       // whose messages are in the list
   const gone = useRef(new Set());  // deleted ones: a late answer must not bring them back
 
   const update = useCallback((fn) => {
@@ -40,6 +41,7 @@ export function useMessageList({ source, active, inView }) {
 
   const load = useCallback(() => {
     if (!source) return;
+    if (from.current !== source) { from.current = source; gone.current = new Set(); update(() => []); setHasMore(false); } // another chat
     const no = ++loadNo.current;
     loaded.current = false;
     olderBusy.current = false;
@@ -123,5 +125,5 @@ export function useMessageList({ source, active, inView }) {
     update(l => l.some(m => m.id === id) ? l.filter(m => m.id !== id) : l);
   }, [update]);
 
-  return { messages, loading, hasMore, loadingOlder, load, loadOlder, add, touch, setReactions, remove, find: (id) => list.current.find(m => m.id === id) };
+  return { messages, loading, hasMore, loadingOlder, load, loadOlder, check, add, touch, setReactions, remove, find: (id) => list.current.find(m => m.id === id) };
 }

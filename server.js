@@ -123,6 +123,7 @@ const pool = new Pool({
 });
 
 const db = {
+  connect: () => pool.connect(),
   query: (sql, params) => pool.query(sql, params),
 };
 
@@ -428,6 +429,24 @@ async function runStorageCleanup() {
   } catch (err) {
     console.error("runStorageCleanup error:", err.message);
   }
+}
+
+// The global chat and each chapter's chat keep their newest messages; older ones go, files
+// and all, however much storage is free. (Private chats have their own rule: privateChats.js)
+const CHAT_KEEP = 20000;
+async function trimChats(keep = CHAT_KEEP) {
+  if (process.env.CLEANUP_DRY_RUN === "true") return;
+  try {
+    const { rows: old } = await db.query(`
+      SELECT id, media_public_id, media_type, media_extra FROM (
+        SELECT id, media_public_id, media_type, media_extra,
+          ROW_NUMBER() OVER (PARTITION BY chapter_id ORDER BY ts DESC, id DESC) AS place FROM messages
+      ) ranked WHERE place > $1`, [keep]);
+    for (const m of old) await deleteMessageMedia(m);
+    for (let i = 0; i < old.length; i += 500)
+      await db.query("DELETE FROM messages WHERE id = ANY($1::int[])", [old.slice(i, i + 500).map(m => m.id)]);
+    if (old.length) console.log(`Chats trimmed to their newest ${keep}: ${old.length} old messages deleted.`);
+  } catch (err) { console.error("trimChats error:", err.message); }
 }
 
 // Adds the year to a legacy year-less session date: "Nov 8" → "Nov 8, 2026".
@@ -855,6 +874,7 @@ async function initDb() {
       [id, '']
     );
   }
+  await privateChats.init();
   console.log("✅ Database tables ready.");
 }
 
@@ -1132,6 +1152,11 @@ async function cleanMessageMedia(userId, media, extraItems) {
   }
   return { media: cleanMedia, extraItems: cleanExtra };
 }
+
+// The longest message, in every chat
+const MAX_MESSAGE = 2000;
+const TOO_LONG = "A message can have up to 2,000 characters.";
+const badText = (text) => text != null && typeof text !== "string" ? "Message must be text." : text?.trim().length > MAX_MESSAGE ? TOO_LONG : null;
 
 // ── Helper: a picture's width or height as the browser measured it, or null ────
 const mediaSize = (v) => (Number.isInteger(v) && v > 0 && v <= 20000 ? v : null);
@@ -1469,6 +1494,7 @@ app.delete("/api/auth/account", requireAuth, async (req, res) => {
     if (!match) return res.status(401).json({ error: "Incorrect password." });
 
     await db.query("DELETE FROM users WHERE id = $1", [req.userId]);
+    await privateChats.afterAccountDeleted();
     return res.json({ ok: true });
   } catch (err) {
     console.error("deleteAccount:", err);
@@ -2597,6 +2623,7 @@ app.post("/api/board/messages", requireAuth, requireAllPages, async (req, res) =
     if (user.role === 'new_user') return res.status(403).json({ error: "Forbidden." });
 
     const { text, mediaExtra } = req.body;
+    if (badText(text)) return res.status(400).json({ error: badText(text) });
     if (!text?.trim() && !req.body.media)
       return res.status(400).json({ error: "Message cannot be empty." });
 
@@ -2810,6 +2837,7 @@ app.delete("/api/admin/users/:id", requireAuth, requireAdmin, async (req, res) =
       return res.status(403).json({ error: "Admins cannot delete other admins." });
 
     await db.query("DELETE FROM users WHERE id = $1", [req.params.id]);
+    await privateChats.afterAccountDeleted();
     return res.json({ ok: true });
   } catch (err) {
     console.error("adminDeleteUser:", err);
@@ -3561,6 +3589,7 @@ app.post("/api/chapters/:id/messages", requireAuth, requireAllPages, async (req,
       if (!cmRows[0]) return res.status(403).json({ error: "Forbidden." });
     }
     const { text, mediaExtra } = req.body;
+    if (badText(text)) return res.status(400).json({ error: badText(text) });
     if (!text?.trim() && !req.body.media) return res.status(400).json({ error: "Message cannot be empty." });
     const { media, extraItems } = await cleanMessageMedia(
       req.userId, req.body.media, Array.isArray(mediaExtra) && mediaExtra.length > 0 ? mediaExtra : null);
@@ -3600,6 +3629,14 @@ app.post("/api/chapters/:id/messages", requireAuth, requireAllPages, async (req,
     console.error("POST /api/chapters/:id/messages:", err);
     res.status(500).json({ error: "Server error" });
   }
+});
+
+// ═════════════════════════════════════════════════════════════════════════════
+// PRIVATE CHATS (privateChats.js)
+// ═════════════════════════════════════════════════════════════════════════════
+const privateChats = require("./privateChats")({
+  app, db, sendPushToUser, isEmoji,
+  guards: [requireAuth, requireMember, requireAllPages], archOnly: requireArchAdmin,
 });
 
 // ═════════════════════════════════════════════════════════════════════════════
@@ -4020,9 +4057,10 @@ initDb()
       console.log(`✅ Server running on port ${PORT}`);
     });
     // Run cleanup on boot, then every 6 hours
-    purgeOrphanCloudinaryAssets().then(() => runStorageCleanup());
+    const cleanUp = () => purgeOrphanCloudinaryAssets().then(() => trimChats()).then(() => runStorageCleanup()).then(() => privateChats.upkeep());
+    cleanUp();
     setInterval(() => {
-      purgeOrphanCloudinaryAssets().then(() => runStorageCleanup());
+      cleanUp();
     }, 6 * 60 * 60 * 1000);
 
     // Purge abandoned uploads every 15 minutes

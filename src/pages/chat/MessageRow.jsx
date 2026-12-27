@@ -13,6 +13,7 @@ export const MessageRow = memo(function MessageRow({
 }) {
   const pressTimer = useRef(null);
 
+  if (msg.isSystem && msg.private) return <div className="pm-note">{msg.text}</div>;
   if (msg.isSystem) return (
     <div style={{ textAlign:"center", margin:"12px 0", padding:"7px 18px",
       background:"rgba(255,51,68,0.08)", border:"1px solid rgba(255,51,68,0.25)",

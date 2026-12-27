@@ -18,7 +18,11 @@ export function createDraft() {
   };
 }
 
-export function ChatInput({ draft, isMobile, focusedRef, onSend }) {
+// The longest message; the server holds to it too
+const MAX_TEXT = 2000;
+
+// textOnly: a private chat, with nothing to attach.  left: where the bar starts on a computer
+export function ChatInput({ draft, isMobile, focusedRef, onSend, textOnly = false, left = 360 }) {
   const { text, mediaFiles, uploading } = useSyncExternalStore(draft.subscribe, draft.get);
   const { setText, setMediaFiles, setUploading } = draft;
   const textareaRef = useRef(null);
@@ -94,6 +98,11 @@ export function ChatInput({ draft, isMobile, focusedRef, onSend }) {
   const sendMessage = async () => {
     if (!text.trim() && mediaFiles.length === 0) return;
     if (uploading || sending.current) return;
+    const length = text.trim().length;
+    if (length > MAX_TEXT) {
+      showAttachWarning(`A message can have up to 2,000 characters. This one has ${length.toLocaleString("en-US")}.`, 6000);
+      return;
+    }
     const allMedia = mediaFiles.map(f => ({
       dataUrl:  f.cloudUrl,
       type:     f.type,
@@ -116,7 +125,8 @@ export function ChatInput({ draft, isMobile, focusedRef, onSend }) {
       setMediaFiles(now => now.filter(f => !sent.has(f.id)));
     } catch (err) {
       console.warn("message failed:", err);
-      showAttachWarning("Your message was not sent. Please try again.", 6000);
+      // A private chat may refuse for a reason worth telling, such as "only admins can send"
+      showAttachWarning(textOnly && err.status && err.status < 500 ? err.message : "Your message was not sent. Please try again.", 6000);
     } finally {
       sending.current = false;
     }
@@ -125,14 +135,14 @@ export function ChatInput({ draft, isMobile, focusedRef, onSend }) {
   // ── Chat box: attach, text and send in one capsule (desktop + mobile) ────
   const composer = (
     <div className="composer">
-      <input ref={fileRef} type="file" accept="image/*,video/*,audio/*" style={{ display:"none" }} onChange={handleFile} />
+      {!textOnly && <><input ref={fileRef} type="file" accept="image/*,video/*,audio/*" style={{ display:"none" }} onChange={handleFile} />
       <button className={`composer-attach${uploading ? " busy" : ""}`}
         onClick={() => { if (mediaFiles.length >= 3) { showAttachWarning(); } else fileRef.current?.click(); }}
         title="Attach photo, video, or audio" aria-label="Attach photo, video, or audio">
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
           <path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48" />
         </svg>
-      </button>
+      </button></>}
       <textarea
         ref={textareaRef}
         placeholder="Send a message..."
@@ -201,7 +211,7 @@ export function ChatInput({ draft, isMobile, focusedRef, onSend }) {
       {/* Desktop attach warning */}
       {attachWarning && (
         <div style={{
-          position:"fixed", left:360, right:"var(--chat-right, 0px)", zIndex:12,
+          position:"fixed", left, right:"var(--chat-right, 0px)", zIndex:12,
           bottom:150, margin:"0 28px", padding:"10px 16px",
           background:"rgba(255,60,60,0.15)", border:"1px solid rgba(255,60,60,0.4)",
           borderRadius:10, color:"#ff6060", fontSize:13,
@@ -213,7 +223,7 @@ export function ChatInput({ draft, isMobile, focusedRef, onSend }) {
 
       {/* Desktop file previews */}
       {mediaFiles.length > 0 && (
-        <div style={{ position:"fixed", bottom:78, left:360, right:"var(--chat-right, 0px)", padding:"8px 28px", display:"flex", gap:10, zIndex:11 }}>
+        <div style={{ position:"fixed", bottom:78, left, right:"var(--chat-right, 0px)", padding:"8px 28px", display:"flex", gap:10, zIndex:11 }}>
           {mediaFiles.map(f => (
             <div key={f.id} style={{ position:"relative", height:72, borderRadius:10, overflow:"hidden", background:"#000", minWidth:64, flexShrink:0 }}>
               {f.type?.startsWith("video/") ? <video src={f.blobUrl} style={{ height:72, objectFit:"cover" }} muted />
@@ -230,7 +240,7 @@ export function ChatInput({ draft, isMobile, focusedRef, onSend }) {
       )}
 
       {/* Desktop input bar */}
-      <div style={{ position:"fixed", bottom:0, left:360, right:"var(--chat-right, 0px)", padding:"12px 28px", borderTop:"1px solid var(--border)", background:"rgba(0,8,4,0.45)", display:"flex", gap:10, alignItems:"stretch", zIndex:10 }}>
+      <div style={{ position:"fixed", bottom:0, left, right:"var(--chat-right, 0px)", padding:"12px 28px", display:"flex", gap:10, alignItems:"stretch", zIndex:10 }}>
         {composer}
       </div>
     </>

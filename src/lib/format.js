@@ -9,6 +9,17 @@ export const fmtChatTime = (ts) => {
   return new Date(ts).toLocaleDateString("en-US", { month:"short", day:"numeric" });
 };
 
+// Shorter, for the list of private chats: 2m, 1h, Yesterday, Tuesday, Jan 3
+export const fmtListTime = (ts) => {
+  const ago = Date.now() - ts, day = (t) => new Date(t).setHours(0, 0, 0, 0);
+  const days = Math.round((day(Date.now()) - day(ts)) / 86400000);
+  if (ago < 60000) return "now";
+  if (ago < 3600000) return `${Math.floor(ago / 60000)}m`;
+  if (days <= 0) return `${Math.floor(ago / 3600000)}h`;
+  if (days === 1) return "Yesterday";
+  return new Date(ts).toLocaleDateString("en-US", days < 7 ? { weekday: "long" } : { month: "short", day: "numeric" });
+};
+
 // Returns up to 2 initials from a display name — first letter of first word
 // and first letter of last word (if different). e.g. "John Doe" → "JD", "John" → "JO"
 export function initials(name) {

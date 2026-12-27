@@ -11,6 +11,9 @@ import { LoadOlderSentinel } from "./LoadOlderSentinel";
 import { MessageChunks, intoChunks } from "./MessageChunks";
 import { MessageRow } from "./MessageRow";
 import { useMessageList } from "./useMessageList";
+import { ChatInfo, NewChat, PrivateHead, PrivateList } from "./PrivateChats";
+import { isPrivateId, privateApi } from "./privateApi";
+import { usePrivateChats } from "./usePrivateChats";
 
 const GLOBAL_SOURCE = {
   page:  (before) => api.getMessages(null, before),
@@ -35,13 +38,15 @@ export function BoardPage({ username, currentUser, mobileScreen, onHasChapter, s
   // On desktop, it's driven by the internal tab buttons via chatTabInternal.
   const [chatTabInternal, setChatTabInternal] = useState("global");
   const chatTab = (isMobile && mobileScreen !== null)
-    ? (mobileScreen === "chapter" ? "chapter" : "global")
+    ? mobileScreen
     : chatTabInternal;
   const setChatTab = (val) => { if (!isMobile) setChatTabInternal(val); };
   const [chapterMembership, setChapterMembership] = useState(null);
+  const [chapterKnown, setChapterKnown] = useState(false); // whether there is one has been answered
+  const onPrivate = chatTab === "private";
 
   const globalView = useChunks();
-  const global = useMessageList({ source: GLOBAL_SOURCE, active: true, inView: globalView.inView });
+  const global = useMessageList({ source: GLOBAL_SOURCE, active: !onPrivate, inView: globalView.inView });
 
   const chapterId = chapterMembership?.chapter_id ?? null;
   const chapterSource = useMemo(() => chapterId === null ? null : {
@@ -60,7 +65,24 @@ export function BoardPage({ username, currentUser, mobileScreen, onHasChapter, s
         setChapterMembership(m);
         if (onHasChapter) onHasChapter(true);
       }
-    }).catch(() => {});
+    }).catch(() => {}).finally(() => setChapterKnown(true));
+  }, []);
+
+  const privateView = useChunks();
+  const priv = usePrivateChats({ on: onPrivate, isMobile, inView: privateView.inView });
+  // The global chat rests while a private one is on screen, and catches up on the way back
+  const wasPrivate = useRef(false);
+  useEffect(() => {
+    if (wasPrivate.current && !onPrivate) global.check();
+    wasPrivate.current = onPrivate;
+  }, [onPrivate]);
+  // Swiping right on a phone (App.jsx): out of an open chat first, then to the page before
+  const goBack = useRef(null);
+  goBack.current = priv.back;
+  useEffect(() => {
+    const back = (e) => { if (goBack.current()) e.preventDefault(); };
+    window.addEventListener("private-back", back);
+    return () => window.removeEventListener("private-back", back);
   }, []);
 
   useEffect(() => {
@@ -85,6 +107,7 @@ export function BoardPage({ username, currentUser, mobileScreen, onHasChapter, s
   const isArchAdmin = currentUser?.role === "arch_admin";
   const isChapterAdmin = chapterMembership?.role === "admin";
   const canDelete = (msg) => {
+    if (msg.private) return !!priv.open?.admin; // a group's admins, and nobody else
     if (isArchAdmin) return true;
     if (isChapterAdmin && msg.chapterId) return true;
     return false;
@@ -203,23 +226,26 @@ export function BoardPage({ username, currentUser, mobileScreen, onHasChapter, s
     }, 240);
   };
 
-  // A message is in one of the two chats; each of these leaves the other as it is
+  // A message is in one of the chats; each of these leaves the other as it is
   const pickEmoji = async (msgId, emoji) => {
     setEmojiPickerFor(null);
     dismissFullPicker();
-    const msg = global.find(msgId) || chapter.find(msgId);
+    const msg = global.find(msgId) || chapter.find(msgId) || priv.list.find(msgId);
     const alreadyHas = msg?.reactions[emoji]?.includes(username);
     if (!alreadyHas) recordEmojiUse(username, emoji);
-    global.touch(); chapter.touch();
+    global.touch(); chapter.touch(); priv.list.touch();
     try {
-      const { reactions } = await api.postReaction({ messageId: msgId, emoji: alreadyHas ? null : emoji });
+      const give = alreadyHas ? null : emoji;
+      if (isPrivateId(msgId)) { priv.list.setReactions(msgId, (await privateApi.react(priv.openId, msgId, give)).reactions); return; }
+      const { reactions } = await api.postReaction({ messageId: msgId, emoji: give });
       global.setReactions(msgId, reactions); chapter.setReactions(msgId, reactions);
     } catch (err) { console.warn("reaction failed:", err); }
   };
 
   const deleteMessage = async (id) => {
-    global.touch(); chapter.touch();
+    global.touch(); chapter.touch(); priv.list.touch();
     try {
+      if (isPrivateId(id)) { await privateApi.deleteMessage(priv.openId, id); priv.list.remove(id); return; }
       await api.deleteMessage(id);
       global.remove(id); chapter.remove(id);
     } catch (err) { console.warn("deleteMessage failed:", err); }
@@ -227,7 +253,8 @@ export function BoardPage({ username, currentUser, mobileScreen, onHasChapter, s
 
   // Fails loudly: the text box keeps the message and says so
   const sendMessage = async (msg) => {
-    if (chatTab === "chapter" && chapterMembership)
+    if (onPrivate) await priv.send(msg.text);
+    else if (chatTab === "chapter" && chapterMembership)
       chapter.add(await api.postChapterMessage(chapterMembership.chapter_id, msg));
     else
       global.add(await api.postMessage(msg));
@@ -286,31 +313,55 @@ export function BoardPage({ username, currentUser, mobileScreen, onHasChapter, s
       renderRow={renderRow} scroller={view.scroller} shown={view.shown} />;
   };
   const showsChapter = chatTab === "chapter" && !!chapterMembership;
-  // Desktop shows one list; the mobile carousel keeps both side by side
-  const globalMessageList = isMobile || !showsChapter ? buildMessageList("global", global.messages, globalView) : null;
+  // Desktop shows one list; the mobile carousel keeps them side by side
+  const globalMessageList = isMobile || !(showsChapter || onPrivate) ? buildMessageList("global", global.messages, globalView) : null;
   const chapterMessageList = chapterMembership && (isMobile || showsChapter) ? buildMessageList("chapter", chapter.messages, chapterView) : null;
   const messageList = showsChapter ? chapterMessageList : globalMessageList;
 
-  const input = <ChatInput draft={draft} isMobile={isMobile} focusedRef={chatInputFocusedRef} onSend={act.send} />;
+  const LIST_WIDTH = 334; // the private chats' list, beside the open one on a computer
+  const { open } = priv;
+  const input = !onPrivate ? <ChatInput draft={draft} isMobile={isMobile} focusedRef={chatInputFocusedRef} onSend={act.send} />
+    : !open ? null
+    : !open.maySend ? <div className={`pm-hint pm-shut${isMobile ? "" : " pm-wide"}`}>{open.group ? "Only admins can send messages in this group." : "This member can no longer be written to."}</div>
+    : <ChatInput key={`text-${open.id}`} textOnly draft={priv.draft} isMobile={isMobile} focusedRef={chatInputFocusedRef} onSend={act.send} left={360 + LIST_WIDTH} />;
 
-  const peek = useSwipePeek(isMobile && !!shown && !!chapterMembership && chatTab === "global", {
-    chapter: true,
-    prepare: () => chapter.load(), // its messages; they still count as unread until it is really opened
+  // The pieces of the Private page, placed below for phone and computer
+  const newChat = <button className="btn btn-primary" onClick={() => priv.setSheet("new")}>+ NEW CHAT</button>;
+  const privateList = <PrivateList chats={priv.chats} openId={isMobile ? null : priv.openId} onOpen={priv.show} notice={priv.notice} />;
+  const privateHead = open && <PrivateHead chat={open} onBack={isMobile ? priv.back : null} onMore={() => priv.setSheet("info")} />;
+  const privateSheet = priv.sheet === "new" ? <NewChat onBack={priv.back} onStarted={async (id) => { await priv.refresh(); priv.show(id); }} />
+    : priv.sheet === "info" && open ? <ChatInfo key={`info-${open.id}`} chat={open} me={currentUser?.id} messages={priv.list.messages} onBack={priv.back} onChanged={priv.refresh}
+        onGone={async () => { priv.show(null); await priv.refresh(); }} />
+    : null;
+  const privateMessages = open && (priv.list.loading && priv.list.messages.length === 0
+    ? <div style={{color:"var(--muted)",fontSize:13,textAlign:"center",padding:20}}>Loading…</div>
+    : <>
+        {buildMessageList(`private-${open.id}`, priv.list.messages, privateView)}
+        <LoadOlderSentinel hasMore={priv.list.hasMore} loading={priv.list.loadingOlder} count={priv.list.messages.length} onLoad={priv.list.loadOlder} />
+      </>);
+
+  const peek = useSwipePeek(isMobile && !!shown && chapterKnown && chatTab === "global", {
+    chapter: !!chapterMembership,
+    prepare: () => chapterMembership ? chapter.load() : priv.refresh().catch(() => {}), // its messages; they still count as unread until it is really opened
   });
 
   // ── Mobile layout: fixed full-screen flex column ─────────────────────────
   if (isMobile) {
     const showChapter = chatTab === "chapter";
+    const tabs = ["global", ...(chapterMembership ? ["chapter"] : []), "private"];
+    const panel = { width: `${100 / tabs.length}%`, flexShrink:0, display:"flex", flexDirection:"column", minHeight:0 };
+    const at = Math.max(0, tabs.indexOf(chatTab));
     // Each list knows its own scroller; scrollContainerRef is always the one on screen
-    const setGlobalScroller  = (el) => { globalView.scroller.current = el;  if (!showChapter) scrollContainerRef.current = el; };
+    const setGlobalScroller  = (el) => { globalView.scroller.current = el;  if (!showChapter && !onPrivate) scrollContainerRef.current = el; };
     const setChapterScroller = (el) => { chapterView.scroller.current = el; if (showChapter)  scrollContainerRef.current = el; };
+    const setPrivateScroller = (el) => { privateView.scroller.current = el; if (onPrivate)    scrollContainerRef.current = el; };
     return (
       <>
         {lightbox}
-        <div ref={chatRootRef} className="chat-mobile-root">
-          {chapterMembership && (
+        <div ref={chatRootRef} className={`chat-mobile-root${onPrivate && privateSheet ? " pm-covered" : ""}`}>
+          {!(onPrivate && (open || priv.sheet)) && (
             <div className="tab-pill" ref={peek.pill}>
-              {["global","chapter"].map(tab => (
+              {tabs.map(tab => (
                 <div key={tab} style={{
                   width: chatTab===tab ? 18 : 6,
                   height:6, borderRadius:3, flexShrink:0,
@@ -318,19 +369,19 @@ export function BoardPage({ username, currentUser, mobileScreen, onHasChapter, s
                   transition:"all 0.25s ease",
                 }} />
               ))}
-              <PillScrollText label={showChapter ? chapterMembership.chapter_name.toUpperCase() : "GLOBAL"} />
+              <PillScrollText label={onPrivate ? "PRIVATE" : showChapter && chapterMembership ? chapterMembership.chapter_name.toUpperCase() : "GLOBAL"} />
             </div>
           )}
-          {/* Carousel track — slides between global (0%) and chapter (-50%) */}
+          {/* Carousel track — slides between the global, chapter and private pages */}
           <div style={{flex:1, overflow:"hidden", minHeight:0}}>
             <div ref={peek.track} style={{
               display:"flex", height:"100%",
-              width: chapterMembership ? "200%" : "100%",
-              transform: showChapter && chapterMembership ? "translateX(-50%)" : "translateX(0)",
-              transition: chapterMembership ? "transform 0.32s cubic-bezier(0.4,0,0.2,1)" : "none",
+              width: `${tabs.length * 100}%`,
+              transform: at ? `translateX(-${at * 100 / tabs.length}%)` : "translateX(0)",
+              transition: "transform 0.32s cubic-bezier(0.4,0,0.2,1)",
             }}>
               {/* Global panel — always renders global messages */}
-              <div style={{width: chapterMembership ? "50%" : "100%", flexShrink:0, display:"flex", flexDirection:"column", minHeight:0}}>
+              <div style={panel}>
                 <div
                   ref={setGlobalScroller}
                   className="chat-mobile-messages"
@@ -341,7 +392,7 @@ export function BoardPage({ username, currentUser, mobileScreen, onHasChapter, s
               </div>
               {/* Chapter panel — always renders chapter messages */}
               {chapterMembership && (
-                <div style={{width:"50%", flexShrink:0, display:"flex", flexDirection:"column", minHeight:0}}>
+                <div style={panel}>
                   <div
                     ref={setChapterScroller}
                     className="chat-mobile-messages"
@@ -355,14 +406,29 @@ export function BoardPage({ username, currentUser, mobileScreen, onHasChapter, s
                   </div>
                 </div>
               )}
+              {/* Private panel — the list of chats, or the open one */}
+              <div style={{...panel, position:"relative"}}>
+                {open ? <>
+                  {privateHead}
+                  <div ref={setPrivateScroller} key={open.id} className="chat-mobile-messages"
+                    style={{ padding: "76px 14px 20px", display: "flex", flexDirection: "column-reverse", willChange: "transform" }}>
+                    {privateMessages}
+                  </div>
+                </> : <>
+                  <div className="chat-mobile-messages pm-list">{privateList}</div>
+                  <div className="pm-foot">{newChat}</div>
+                </>}
+              </div>
             </div>
           </div>
+          {onPrivate && privateSheet}
           {input}
         </div>
       </>
     );
   }
 
+  const setPrivateDesktop = (el) => { scrollContainerRef.current = privateView.scroller.current = el; };
   const setDesktopScroller = (el) => { scrollContainerRef.current = globalView.scroller.current = chapterView.scroller.current = el; };
 
   // ── Desktop layout: same as before ──────────────────────────────────────
@@ -370,23 +436,36 @@ export function BoardPage({ username, currentUser, mobileScreen, onHasChapter, s
     <>
       {lightbox}
       <div style={{ display:"flex", flexDirection:"column", height:"calc(100vh / var(--ui, 1))", overflow:"hidden", position:"relative" }}>
-        {chapterMembership && (
+        {chapterKnown && (
           <div style={{display:"flex",justifyContent:"flex-end",paddingRight:"var(--chat-right, 0px)",borderBottom:"1px solid rgba(136,255,0,0.12)",
             background:"rgba(0,8,4,0.98)",flexShrink:0,zIndex:5}}>
-            {["global","chapter"].map(tab => (
+            {["global", ...(chapterMembership ? ["chapter"] : []), "private"].map(tab => (
               <button key={tab} onClick={()=>setChatTab(tab)}
                 style={{padding:"12px 24px",border:"none",background:"none",cursor:"pointer",
                   fontFamily:"'Orbitron',sans-serif",fontSize:10,letterSpacing:2,textTransform:"uppercase",
                   color: chatTab===tab ? "#88ff00" : "var(--muted)",
                   borderBottom: chatTab===tab ? "2px solid #88ff00" : "2px solid transparent",
                   transition:"all 0.2s"}}>
-                {tab === "global" ? "Global" : chapterMembership.chapter_name}
+                {tab === "global" ? "Global" : tab === "private" ? "Private" : chapterMembership.chapter_name}
               </button>
             ))}
           </div>
         )}
-        <div ref={setDesktopScroller} style={{ flex:1, overflowY:"scroll", overscrollBehavior:"none", WebkitOverflowScrolling:"auto", padding:"120px calc(28px + var(--chat-right, 0px)) 130px 28px", display:"flex", flexDirection:"column-reverse", gap:4, willChange:"transform" }}>
-          {chapter.loading ? (
+        {onPrivate ? (
+          <div className="pm-desk" style={{ "--pm-list": `${LIST_WIDTH}px` }}>
+            <div className="pm-side">{newChat}<div className="pm-scroll">{privateList}</div></div>
+            <div className={`pm-open${privateSheet ? " pm-covered" : ""}`}>
+              {open ? <>
+                {privateHead}
+                <div ref={setPrivateDesktop} key={open.id} className="chat-fade" style={{ flex:1, overflowY:"scroll", overscrollBehavior:"none", padding:"84px calc(28px + var(--chat-right, 0px)) 130px 28px", display:"flex", flexDirection:"column-reverse", gap:4, willChange:"transform" }}>
+                  {privateMessages}
+                </div>
+              </> : !priv.sheet && <div className="pm-hint pm-none">Choose a chat, or start a new one.</div>}
+              {privateSheet}
+            </div>
+          </div>
+        ) : <div ref={setDesktopScroller} className="chat-fade" style={{ flex:1, overflowY:"scroll", overscrollBehavior:"none", WebkitOverflowScrolling:"auto", padding:"120px calc(28px + var(--chat-right, 0px)) 130px 28px", display:"flex", flexDirection:"column-reverse", gap:4, willChange:"transform" }}>
+          {chatTab === "chapter" && chapter.loading ? (
             <div style={{color:"var(--muted)",fontSize:13,textAlign:"center",padding:20}}>Loading…</div>
           ) : (
             <>
@@ -396,9 +475,9 @@ export function BoardPage({ username, currentUser, mobileScreen, onHasChapter, s
                 : <LoadOlderSentinel hasMore={global.hasMore} loading={global.loadingOlder} count={global.messages.length} onLoad={global.loadOlder} />}
             </>
           )}
-        </div>
+        </div>}
 
-        {input}
+        {!(onPrivate && priv.sheet) && input}
       </div>
     </>
   );

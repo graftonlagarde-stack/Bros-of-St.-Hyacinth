@@ -6,6 +6,7 @@ import { AvatarUpload } from "./AvatarUpload";
 import { ChatAliasSection } from "./ChatAliasSection";
 import { ask } from "../../components/Ask";
 import { AdminSection } from "./AdminSection";
+import { PrivateOversight } from "./PrivateOversight";
 import { ProposalCard, StartChapter } from "./ChapterProposals";
 import { SetHistory } from "../workout/SetHistory";
 import PageTitle from "../../components/PageTitle";
@@ -591,6 +592,8 @@ export function ProfilePage({ user, onDeleted, onLogout, onAvatarUpdate, onAlias
           )}
         </div>
       )}
+
+      {isArchAdmin && <PrivateOversight cardStyle={cardStyle} sectionTitle={sectionTitle} />}
 
       {/* ── Section 5: Admin Panel (admin and arch-admin only) ── */}
       {isAdmin && (

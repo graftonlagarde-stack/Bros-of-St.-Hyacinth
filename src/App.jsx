@@ -47,7 +47,7 @@ export default function App() {
   const [page, setPage]                         = useState("workout");
   const [pressedId, setPressedId]               = useState(null); // mobile: instant active highlight on touch
   const [navExpanded, setNavExpanded]           = useState(true);
-  const [mobileScreen, setMobileScreen]         = useState("global"); // "global" | "chapter" — for split pages on mobile
+  const [mobileScreen, setMobileScreen]         = useState("global"); // "global" | "chapter" | "private" — for split pages on mobile
   const [hasMobileChapter, setHasMobileChapter] = useState(false); // true when user has an approved chapter
   const [loaded, setLoaded]                     = useState(false);
   const mainRef = useRef(null);
@@ -223,7 +223,10 @@ export default function App() {
             const dy = e.changedTouches[0].clientY - swipeTouchRef.current.y;
             swipeTouchRef.current = null;
             if (Math.abs(dx) < 60 || Math.abs(dx) < Math.abs(dy) * 1.5) return;
-            const isSplitPage = hasMobileChapter && (page === "boards" || page === "topcharts");
+            // The pages side by side, left to right
+            const screens = page === "boards" ? ["global", ...(hasMobileChapter ? ["chapter"] : []), "private"]
+              : page === "topcharts" && hasMobileChapter ? ["global", "chapter"] : ["global"];
+            const at = Math.max(0, screens.indexOf(mobileScreen));
             if (dx < 0) {
               // Swipe left
               if (navExpanded) {
@@ -232,18 +235,20 @@ export default function App() {
               } else if (page === "audio" && !isNewUser && !reading) {
                 swipeLearned();
                 setReading({ top: e.currentTarget.querySelector(".main").scrollTop });
-              } else if (isSplitPage && mobileScreen === "global") {
+              } else if (at < screens.length - 1) {
                 swipeLearned();
-                setMobileScreen("chapter");
+                setMobileScreen(screens[at + 1]);
               }
             } else {
               // Swipe right
               if (page === "audio" && reading) {
                 swipeLearned();
                 window.dispatchEvent(new Event("bible-books"));
-              } else if (isSplitPage && mobileScreen === "chapter") {
+              } else if (mobileScreen === "private" && !window.dispatchEvent(new Event("private-back", { cancelable: true }))) {
+                // An open private chat went back to the list
+              } else if (at > 0) {
                 swipeLearned();
-                setMobileScreen("global");
+                setMobileScreen(screens[at - 1]);
               } else if (!navExpanded) {
                 setNavExpanded(true);
               }
