@@ -2977,14 +2977,19 @@ app.delete("/api/chapters/:id", requireAuth, requireAdmin, async (req, res) => {
   try {
     const { rows: roleRows } = await db.query("SELECT role FROM users WHERE id = $1", [req.userId]);
     if (roleRows[0]?.role !== "arch_admin") return res.status(403).json({ error: "Arch-admin only." });
-    // Hard delete — memberships cascade; its messages stay stored, out of every member's reach
-    // Its admin goes back to being an ordinary member, in the same step
+    // Hard delete — memberships cascade. In the same step its admin goes back to being an
+    // ordinary member, and its chat is erased (reactions cascade). One row comes back per message.
     const { rows: gone } = await db.query(`
       WITH was AS (UPDATE users SET role = 'user' WHERE role = 'admin' AND id IN
-        (SELECT user_id FROM chapter_memberships WHERE chapter_id = $1 AND role = 'admin'))
-      DELETE FROM chapters WHERE id = $1 RETURNING id`, [req.params.id]);
+        (SELECT user_id FROM chapter_memberships WHERE chapter_id = $1 AND role = 'admin')),
+      gone AS (DELETE FROM chapters WHERE id = $1 RETURNING id),
+      chat AS (DELETE FROM messages WHERE chapter_id IN (SELECT id FROM gone)
+        RETURNING media_public_id, media_type, media_extra)
+      SELECT gone.id, chat.* FROM gone LEFT JOIN chat ON true`, [req.params.id]);
     if (!gone[0]) return res.status(404).json({ error: "Chapter not found." });
     res.json({ ok: true });
+    // Then the chat's files. Any that fail are picked up by the regular orphan cleanup.
+    for (const m of gone) await deleteMessageMedia(m).catch(e => console.warn("Chapter chat file:", e.message));
   } catch (err) {
     console.error("DELETE /api/chapters/:id:", err);
     res.status(500).json({ error: "Server error" });

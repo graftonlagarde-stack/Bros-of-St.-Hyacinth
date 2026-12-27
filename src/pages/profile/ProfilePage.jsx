@@ -186,7 +186,7 @@ export function ProfilePage({ user, onDeleted, onLogout, onAvatarUpdate, onAlias
   };
 
   const handleDeleteChapter = async (id, name) => {
-    if (!await ask({ title: "Delete Chapter", text: <>Permanently delete <b>{name}</b>? This cannot be undone. All members will be removed.</>, yes: "Delete", danger: true })) return;
+    if (!await ask({ title: "Delete Chapter", text: <>Permanently delete <b>{name}</b>? All members will be removed, and its chat will be erased, photos and videos included. This cannot be undone.</>, yes: "Delete", danger: true })) return;
     try {
       await api.deactivateChapter(id);
       setAdminsChanged(n => n + 1);
