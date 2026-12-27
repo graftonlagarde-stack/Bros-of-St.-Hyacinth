@@ -83,10 +83,21 @@ export default function App() {
   useEffect(() => {
     const token = api.getToken();
     if (!token) { setLoaded(true); return; }
-    api.me()
-      .then(({ user: u }) => setUser(u))
-      .catch(() => api.clearToken())          // token expired/invalid — clear it
-      .finally(() => setLoaded(true));
+    // Only the server saying the sign-in is no longer good (401) ends it. When it cannot be
+    // reached (a restart, a lost connection, a page closed midway) the sign-in is kept and
+    // tried again; if that takes a while, the sign-in screen shows in the meantime.
+    const began = Date.now();
+    let gone = false, timer;
+    const check = () => api.me()
+      .then(({ user: u }) => { if (!gone && api.getToken() === token) { setUser(u); setLoaded(true); } })
+      .catch((e) => {
+        if (gone || api.getToken() !== token) return; // signed in by hand meanwhile
+        if (e.status === 401) { api.clearToken(); setLoaded(true); return; }
+        const waited = Date.now() - began;
+        if (waited > 6000) setLoaded(true);
+        timer = setTimeout(check, waited > 6000 ? 5000 : 1500);
+      });
+    check();
 
     store.get("player:lastTrackId").then(saved => {
       if (saved) {
@@ -94,6 +105,7 @@ export default function App() {
         if (track) setCurrentTrack(track);
       }
     });
+    return () => { gone = true; clearTimeout(timer); };
   }, []);
 
   useLayoutEffect(() => {
