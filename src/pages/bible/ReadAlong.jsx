@@ -21,26 +21,6 @@ const lastBefore = (n, at, t) => {
   return r;
 };
 
-// Which word of a passage is at this point of the screen: the nearest one, if any is close by
-const wordAt = (p, x, y) => {
-  let best = -1, near = 20;
-  const look = (rects, i) => {
-    for (const r of rects) {
-      const d = Math.hypot(Math.max(r.left - x, 0, x - r.right), Math.max(r.top - y, 0, y - r.bottom));
-      if (d < near) { near = d; best = i; }
-    }
-  };
-  const spans = p.querySelectorAll("span > span");
-  if (spans.length) { spans.forEach((s, i) => look(s.getClientRects(), i)); return best; }
-  const text = p.lastChild, range = document.createRange();
-  let from = 0;
-  text.data.split(" ").forEach((w, i) => {
-    range.setStart(text, from); range.setEnd(text, from + w.length); from += w.length + 1;
-    look(range.getClientRects(), i);
-  });
-  return best;
-};
-
 const Passage = memo(function Passage({ item, state }) {
   if (item.k === "chapter" || item.k === "title") return <p className={`rd-mark ${state}`}>{item.t}</p>;
   return (
@@ -218,14 +198,12 @@ export default function ReadAlong({ track, from, onClose, onLeave, isPlaying, ta
   const chapters = useMemo(() => (items || []).map((it, i) => ({ ...it, i })).filter(it => it.k === "chapter"), [items]);
   const chapter = items?.[now]?.c || 1;
   const go = (c) => { clock.seek(c.w[0] / 100 - 0.05); setPanel(false); setAway(false); };
-  // Pressing a word takes the voice there; pressing a verse's number, to the start of the verse
+  // Pressing a verse takes the voice to its beginning
   const pressed = (e) => {
     if (e.detail > 1 || !window.getSelection().isCollapsed) return; // a double press, or choosing text to copy
     const p = document.elementFromPoint(e.clientX, e.clientY)?.closest(".rd-text p");
     if (!p) return;
-    const w = e.target.closest("sup") ? 0 : wordAt(p, e.clientX, e.clientY);
-    if (w < 0) return;
-    const at = items[+p.parentElement.dataset.i].w[w];
+    const at = items[+p.parentElement.dataset.i].w[0];
     clock.seek(Math.max(0, at / 100 - 0.05));
     setNow(lastBefore(items.length, i => items[i].w[0], at)); // a heading that is not read aloud shares its moment with the next line
     setAway(false);
