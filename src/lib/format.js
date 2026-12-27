@@ -26,6 +26,8 @@ export function initials(name) {
 export const normDate = (d) => d ? d.trim() : d;
 
 // ─── UTILS ────────────────────────────────────────────────────────────────────
+// The same with hours: 1:23:22
+export const fmtLong = (s) => s < 3600 ? fmtTime(s) : `${Math.floor(s/3600)}:${String(Math.floor(s/60)%60).padStart(2,"0")}:${String(Math.floor(s%60)).padStart(2,"0")}`;
 export const fmtTime = (s) => `${Math.floor(s/60)}:${String(Math.floor(s%60)).padStart(2,"0")}`;
 
 export function formatDuration(seconds) {

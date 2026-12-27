@@ -1,8 +1,12 @@
 import { PERMANENT_TRACKS } from "./tracks";
 import PageTitle from "../../components/PageTitle";
+import { lazy, Suspense, useEffect } from "react";
+import { canRead, loadBook } from "./readBooks";
+
+const ReadAlong = lazy(() => import("./ReadAlong"));
 
 // ─── AUDIO PAGE ───────────────────────────────────────────────────────────────
-export function AudioPage({ currentTrack, setCurrentTrack, isPlaying, setIsPlaying }) {
+export function AudioPage({ currentTrack, setCurrentTrack, isPlaying, setIsPlaying, reading, setReading }) {
   const tracks = PERMANENT_TRACKS;
 
   const play = (track) => {
@@ -10,8 +14,25 @@ export function AudioPage({ currentTrack, setCurrentTrack, isPlaying, setIsPlayi
     else { setCurrentTrack(track); setIsPlaying(true); }
   };
 
+  // Have the words of the chosen book ready before "Read along" is pressed
+  useEffect(() => { if (canRead(currentTrack)) { import("./ReadAlong"); loadBook(currentTrack).catch(() => {}); } }, [currentTrack]);
+  // Next or previous led to a book without words yet, or the page is left: back to the list
+  useEffect(() => { if (reading && !canRead(currentTrack)) { document.body.classList.remove("reading"); setReading(null); } }, [currentTrack, reading, setReading]);
+  useEffect(() => () => setReading(null), [setReading]);
+
+  const openReader = (e) => {
+    e.stopPropagation();
+    const row = e.currentTarget.closest(".track-row"), scroller = row.closest(".main");
+    setReading({
+      name: row.querySelector(".track-title").getBoundingClientRect(),
+      card: row.closest(".card").getBoundingClientRect(),
+      top:  window.innerWidth <= 768 ? scroller.scrollTop : 0,
+    });
+  };
+
   return (
-    <div className="page" style={{position:"relative"}}>
+    <div className={"page" + (reading ? " bible-reading" : "")} style={{position:"relative"}}>
+      {reading && <Suspense fallback={null}><ReadAlong track={currentTrack} from={reading} isPlaying={isPlaying} onClose={() => setReading(null)} /></Suspense>}
       <PageTitle text="HOLY" accent="BIBLE" />
       <div className="page-sub">&ldquo;Ignorance of Scripture is ignorance of Christ.&rdquo; &mdash; St. Jerome</div>
 
@@ -37,10 +58,11 @@ export function AudioPage({ currentTrack, setCurrentTrack, isPlaying, setIsPlayi
                 <div style={{flex:1}}>
                   <div className="track-title" style={{fontSize:14, fontWeight:600}}>{t.title}</div>
                 </div>
-                {active && (
-                  <div style={{fontSize:11, color:"var(--accent)", fontWeight:600, marginRight:8}}>
-                    {isPlaying ? "NOW PLAYING" : "PAUSED"}
-                  </div>
+                {active && (canRead(t)
+                  ? <button className="rd-pill rd-open-it" onClick={openReader}>READ ALONG</button>
+                  : <div style={{fontSize:11, color:"var(--accent)", fontWeight:600, marginRight:8}}>
+                      {isPlaying ? "NOW PLAYING" : "PAUSED"}
+                    </div>
                 )}
               </div>
             );
@@ -70,10 +92,11 @@ export function AudioPage({ currentTrack, setCurrentTrack, isPlaying, setIsPlayi
                 <div style={{flex:1}}>
                   <div className="track-title" style={{fontSize:14, fontWeight:600}}>{t.title}</div>
                 </div>
-                {active && (
-                  <div style={{fontSize:11, color:"var(--accent)", fontWeight:600, marginRight:8}}>
-                    {isPlaying ? "NOW PLAYING" : "PAUSED"}
-                  </div>
+                {active && (canRead(t)
+                  ? <button className="rd-pill rd-open-it" onClick={openReader}>READ ALONG</button>
+                  : <div style={{fontSize:11, color:"var(--accent)", fontWeight:600, marginRight:8}}>
+                      {isPlaying ? "NOW PLAYING" : "PAUSED"}
+                    </div>
                 )}
               </div>
             );

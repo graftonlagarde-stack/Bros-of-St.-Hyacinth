@@ -1,9 +1,12 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { getPlace, setPlace } from "../pages/bible/places";
 import { linkFor, loadLinks } from "../pages/bible/links";
-import { fmtTime } from "../lib/format";
+import { fmtLong, fmtTime } from "../lib/format";
+import { clock } from "./clock";
+import PlayDial from "./PlayDial";
+import { chaptersOf } from "../pages/bible/readBooks";
 
-export function PlayerBar({ track, isPlaying, setIsPlaying, tracks, setTrack, navExpanded }) {
+export function PlayerBar({ track, isPlaying, setIsPlaying, tracks, setTrack, navExpanded, isMobile, reading }) {
   const audioRef     = useRef(null);
   const scrubbing    = useRef(false);
   const [elapsed, setElapsed]   = useState(0);
@@ -49,6 +52,14 @@ export function PlayerBar({ track, isPlaying, setIsPlaying, tracks, setTrack, na
     else start.current = { at: t, picked: true };
     setElapsed(t);
   };
+  clock.time = position;
+  clock.seek = moveTo;
+
+  // Phones: where each chapter begins, marked on the line (unless there would be a crowd)
+  const chapters = useMemo(() => (isMobile ? chaptersOf(track) : []), [track, isMobile]);
+  const marks = chapters.length <= 31 ? chapters.slice(1).map(x => x.at) : [];
+  const [drag, setDrag] = useState(false);      // a finger is on the line: show where it would land
+  const [toBook, setToBook] = useState(null);   // an arrow is held: the book it leads to
   // Loading a recording interrupts a play that was still waiting; that is not a failure to play
   const playFailed = (e) => { if (e?.name !== "AbortError") setIsPlaying(false); };
 
@@ -253,6 +264,32 @@ export function PlayerBar({ track, isPlaying, setIsPlaying, tracks, setTrack, na
     setIsPlaying(true);
   };
 
+  // Phones: the arrows go by chapter; held down, by book
+  const chapterAt = (t) => { let i = 0; while (i + 1 < chapters.length && chapters[i + 1].at <= t + 0.3) i++; return i; };
+  const skipChapter = (dir) => {
+    const i = chapterAt(position());
+    if (chapters.length < 2) return skipTrack(dir);
+    // Back: the start of this chapter first, then the one before, as music players do
+    const to = dir > 0 ? i + 1 : position() - chapters[i].at > 4 ? i : i - 1;
+    if (chapters[to]) moveTo(Math.max(0, chapters[to].at - 0.1)); else skipTrack(dir);
+  };
+  // (the book changes when the finger lifts, not under it; sliding off the arrow calls it off)
+  const hold = useRef({ id: 0, held: false, done: false });
+  const letGo = () => { clearTimeout(hold.current.id); hold.current.held = false; setToBook(null); };
+  const arrow = (dir) => ({
+    onPointerDown: () => {
+      clearTimeout(hold.current.id);
+      hold.current = { held: false, done: false, id: setTimeout(() => {
+        hold.current.held = true;
+        setToBook({ title: tracks[(tracks.findIndex(t => t.id === track?.id) + dir + tracks.length) % tracks.length].title, dir });
+      }, 500) };
+    },
+    onPointerUp: () => { if (hold.current.held) { hold.current.done = true; skipTrack(dir); } letGo(); },
+    onPointerLeave: letGo, onPointerCancel: letGo,
+    onContextMenu: (e) => e.preventDefault(),
+    onClick: () => { if (!hold.current.done) skipChapter(dir); hold.current.done = false; },
+  });
+
   // Skip ±15 seconds within current track
   const nudge = (secs) => {
     const audio = audioRef.current;
@@ -274,10 +311,10 @@ export function PlayerBar({ track, isPlaying, setIsPlaying, tracks, setTrack, na
     moveTo(t);
   };
   const onBarMouseDown = (e) => {
-    scrubbing.current = true;
+    scrubbing.current = true; setDrag(true);
     seekTo(e.clientX);
     const onMove = (ev) => seekTo(ev.clientX);
-    const onUp   = ()   => { scrubbing.current = false; window.removeEventListener("mousemove", onMove); window.removeEventListener("mouseup", onUp); };
+    const onUp   = ()   => { scrubbing.current = false; setDrag(false); window.removeEventListener("mousemove", onMove); window.removeEventListener("mouseup", onUp); };
     window.addEventListener("mousemove", onMove);
     window.addEventListener("mouseup",   onUp);
   };
@@ -288,7 +325,7 @@ export function PlayerBar({ track, isPlaying, setIsPlaying, tracks, setTrack, na
     if (!el) return;
     const onTouchStart = (e) => {
       e.preventDefault();
-      scrubbing.current = true;
+      scrubbing.current = true; setDrag(true);
       seekTo(e.touches[0].clientX);
     };
     const onTouchMove = (e) => {
@@ -296,7 +333,7 @@ export function PlayerBar({ track, isPlaying, setIsPlaying, tracks, setTrack, na
       e.preventDefault();
       seekTo(e.touches[0].clientX);
     };
-    const onTouchEnd = () => { scrubbing.current = false; };
+    const onTouchEnd = () => { scrubbing.current = false; setDrag(false); };
     el.addEventListener("touchstart", onTouchStart, { passive: false });
     el.addEventListener("touchmove",  onTouchMove,  { passive: false });
     el.addEventListener("touchend",   onTouchEnd,   { passive: true });
@@ -307,11 +344,39 @@ export function PlayerBar({ track, isPlaying, setIsPlaying, tracks, setTrack, na
     };
   // seekTo reads via durationRef so it's stable; re-run only if barRef changes
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [isMobile]);
 
   const progress = duration > 0 ? (elapsed / duration) * 100 : 0;
   const noSrc    = !track?.src;
   const SPEEDS   = [1, 1.25, 1.5, 1.75, 2];
+
+  if (isMobile) return (
+    <div className={`player-bar phone${navExpanded || reading ? "" : " retracted"}${reading ? " with-words" : ""}${drag ? " dragging" : ""}`}>
+      <audio ref={audioRef} preload="auto" />
+      <div className="ph-name">
+        <button className="ctrl-btn" {...arrow(-1)} disabled={noSrc} title="Previous chapter (hold: previous book)">{"⏮\uFE0E"}</button>
+        <div className="track-title"><span>{track?.title ?? "—"}</span>{chapters.length > 1 && <b>{track.title === "Psalms" ? "" : "CH "}{chapters[chapterAt(elapsed)].c}</b>}</div>
+        <button className="ctrl-btn" {...arrow(1)} disabled={noSrc} title="Next chapter (hold: next book)">{"⏭\uFE0E"}</button>
+        {toBook && <div className={"ph-tip " + (toBook.dir > 0 ? "right" : "left")}><small>{toBook.dir > 0 ? "NEXT BOOK" : "PREVIOUS BOOK"}</small>{toBook.title}</div>}
+      </div>
+      <div ref={barRef} className="ph-line" onMouseDown={onBarMouseDown}>
+        <i style={{width:`${progress}%`}} />
+        {duration > 0 && marks.map(m => <s key={m} style={{left:`${m / duration * 100}%`}} />)}
+        <u className={drag ? "big" : ""} style={{left:`${progress}%`}} />
+        {drag && <div className="ph-tip" style={{left:`clamp(66px, ${progress}%, calc(100% - 66px))`}}>
+          {chapters.length > 1 && <small>{track.title === "Psalms" ? "PSALM" : "CHAPTER"} {chapters[chapterAt(elapsed)].c}</small>}{fmtLong(elapsed)}
+        </div>}
+        {drag && <em style={{left:`clamp(22px, ${progress}%, calc(100% - 22px))`}} />}
+      </div>
+      <div className="ph-row">
+        <div className="ph-time">{fmtLong(elapsed)}<em>{fmtLong(duration)}</em></div>
+        <button className="ctrl-btn" onClick={() => nudge(-15)} disabled={noSrc} title="−15s">−15</button>
+        <PlayDial playing={isPlaying} disabled={noSrc} onPress={() => setIsPlaying(!isPlaying)} />
+        <button className="ctrl-btn" onClick={() => nudge(15)} disabled={noSrc} title="+15s">+15</button>
+        <button className="ph-speed" onClick={() => setSpeed(SPEEDS[(SPEEDS.indexOf(speed) + 1) % SPEEDS.length])} disabled={noSrc} title="Speed"><span>{speed}×</span></button>
+      </div>
+    </div>
+  );
 
   return (
     <div className={`player-bar${navExpanded ? "" : " retracted"}`}>

@@ -55,6 +55,7 @@ export default function App() {
 
   const [currentTrack, setCurrentTrack] = useState(PERMANENT_TRACKS[0] ?? null);
   const [isPlaying, setIsPlaying]       = useState(false);
+  const [reading, setReading]           = useState(null);  // read-along: where it was opened from
   const [inCall, setInCall]             = useState(false);
 
   // Push notifications — mobile only, only when logged in
@@ -281,13 +282,13 @@ export default function App() {
               <MeetPage currentUser={user} onCallActive={setInCall} />
             </div>
           )}
-          {page === "audio" && !isNewUser && <AudioPage currentTrack={currentTrack} setCurrentTrack={setCurrentTrack} isPlaying={isPlaying} setIsPlaying={setIsPlaying} />}
+          {page === "audio" && !isNewUser && <AudioPage currentTrack={currentTrack} setCurrentTrack={setCurrentTrack} isPlaying={isPlaying} setIsPlaying={setIsPlaying} reading={reading} setReading={setReading} />}
           {page === "rule" && !isNewUser && <RulePage user={user} />}
           {page === "profile" && <ProfilePage user={user} onDeleted={handleDeleted} onLogout={handleLogout} onAvatarUpdate={handleAvatar} onAliasUpdate={handleAlias} />}
         </div>
         <Scene figure={page === "meet" && inCall ? null : FIGURES[page] ?? null} isMobile={isMobile} />
       </div>
-      {currentTrack && !isNewUser && <PlayerBar track={currentTrack} isPlaying={isPlaying} setIsPlaying={setIsPlaying} tracks={PERMANENT_TRACKS} setTrack={setCurrentTrack} navExpanded={navExpanded} />}
+      {currentTrack && !isNewUser && <PlayerBar track={currentTrack} isPlaying={isPlaying} setIsPlaying={setIsPlaying} tracks={PERMANENT_TRACKS} setTrack={setCurrentTrack} navExpanded={navExpanded} isMobile={isMobile} reading={!!reading && page === "audio"} />}
     </>
   );
 }
