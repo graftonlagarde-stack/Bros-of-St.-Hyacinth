@@ -784,6 +784,17 @@ async function initDb() {
       UNIQUE(user_id)
     );
   `);
+  // A brother's request to start a chapter: one each, kept until it is approved, cancelled
+  // or replaced (a declined one stays so they can see it was declined)
+  await db.query(`
+    CREATE TABLE IF NOT EXISTS chapter_proposals (
+      user_id      INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+      name         TEXT NOT NULL,
+      description  TEXT NOT NULL DEFAULT '',
+      status       TEXT NOT NULL DEFAULT 'pending',
+      requested_at BIGINT NOT NULL
+    );
+  `);
   await db.query(`
     ALTER TABLE messages ADD COLUMN IF NOT EXISTS chapter_id INTEGER;
   `);
@@ -2903,6 +2914,7 @@ app.post("/api/chapters/:id/admin", requireAuth, requireAdmin, async (req, res) 
       VALUES ($1, $2, 'admin', 'approved', $3)
       ON CONFLICT (user_id) DO UPDATE SET chapter_id = $1, role = 'admin', status = 'approved', resolved_at = $3
     `, [chapterId, userId, Date.now()]);
+    await db.query("DELETE FROM chapter_proposals WHERE user_id = $1", [userId]); // they have a chapter now
     // Notify the new admin
     sendPushToUser(Number(userId), {
       title: "Chapter Admin",
@@ -2956,11 +2968,17 @@ app.post("/api/chapters/:id/join", requireAuth, async (req, res) => {
     if (!cRows[0]) return res.status(404).json({ error: "Chapter not found." });
     // Check user doesn't already have a membership
     const existing = await getUserMembership(req.userId);
-    if (existing) return res.status(400).json({ error: "You already belong to or have a pending request for a chapter." });
-    await db.query(
-      "INSERT INTO chapter_memberships (chapter_id, user_id) VALUES ($1, $2)",
-      [chapterId, req.userId]
-    );
+    if (existing && existing.status !== "rejected") return res.status(400).json({ error: "You already belong to or have a pending request for a chapter." });
+    const { rowCount: proposing } = await db.query("SELECT 1 FROM chapter_proposals WHERE user_id = $1 AND status = 'pending'", [req.userId]);
+    if (proposing) return res.status(400).json({ error: "You have asked to start a chapter. Cancel that request first." });
+    // A request that was declined makes way for the new one
+    const { rowCount: asked } = await db.query(`
+      INSERT INTO chapter_memberships (chapter_id, user_id) VALUES ($1, $2)
+      ON CONFLICT (user_id) DO UPDATE SET chapter_id = $1, role = 'member', status = 'pending', requested_at = $3, resolved_at = NULL
+        WHERE chapter_memberships.status = 'rejected'
+    `, [chapterId, req.userId, Date.now()]);
+    if (!asked) return res.status(400).json({ error: "You already belong to or have a pending request for a chapter." });
+    await db.query("DELETE FROM chapter_proposals WHERE user_id = $1", [req.userId]);
     // Notify chapter admin
     const { rows: adminRows } = await db.query(`
       SELECT cm.user_id FROM chapter_memberships cm
@@ -2989,6 +3007,138 @@ app.post("/api/chapters/:id/join", requireAuth, async (req, res) => {
     res.json({ ok: true });
   } catch (err) {
     console.error("POST /api/chapters/:id/join:", err);
+    res.status(500).json({ error: "Server error" });
+  }
+});
+
+// ── Requests to start a chapter ───────────────────────────────────────────────
+const requireArchAdmin = (req, res, next) => requireAdmin(req, res, () =>
+  req.userRole === "arch_admin" ? next() : res.status(403).json({ error: "Arch-admin only." }));
+
+// The name and description asked for, tidied; or what is wrong with them
+async function checkChapterName(body) {
+  const { name, description = "" } = body || {};
+  if (typeof name !== "string" || !name.trim()) return { error: "Chapter name is required." };
+  if (typeof description !== "string") return { error: "Please check the description." };
+  if (name.trim().length > 60) return { error: "The name can be up to 60 characters." };
+  if (description.trim().length > 200) return { error: "The description can be up to 200 characters." };
+  const { rowCount } = await db.query("SELECT 1 FROM chapters WHERE LOWER(name) = LOWER($1)", [name.trim()]);
+  if (rowCount) return { error: "A chapter with that name already exists." };
+  return { name: name.trim(), description: description.trim() };
+}
+
+// GET /api/chapter-proposals/mine — the caller's own request, if any
+app.get("/api/chapter-proposals/mine", requireAuth, async (req, res) => {
+  try {
+    const { rows } = await db.query("SELECT name, description, status FROM chapter_proposals WHERE user_id = $1", [req.userId]);
+    res.json(rows[0] || null);
+  } catch (err) {
+    console.error("GET /api/chapter-proposals/mine:", err);
+    res.status(500).json({ error: "Server error" });
+  }
+});
+
+// POST /api/chapter-proposals — ask to start a chapter
+app.post("/api/chapter-proposals", requireAuth, requireMember, async (req, res) => {
+  try {
+    const membership = await getUserMembership(req.userId);
+    if (membership && membership.status !== "rejected")
+      return res.status(400).json({ error: "You already belong to or have a pending request for a chapter." });
+    const asked = await checkChapterName(req.body);
+    if (asked.error) return res.status(400).json(asked);
+    const { rowCount } = await db.query(`
+      INSERT INTO chapter_proposals (user_id, name, description, requested_at) VALUES ($1, $2, $3, $4)
+      ON CONFLICT (user_id) DO UPDATE SET name = $2, description = $3, status = 'pending', requested_at = $4
+        WHERE chapter_proposals.status = 'declined'
+    `, [req.userId, asked.name, asked.description, Date.now()]);
+    if (!rowCount) return res.status(400).json({ error: "You already have a request waiting." });
+    const { rows: me } = await db.query("SELECT first_name, last_name FROM users WHERE id = $1", [req.userId]);
+    const { rows: archAdmins } = await db.query("SELECT id FROM users WHERE role = 'arch_admin'");
+    for (const a of archAdmins) sendPushToUser(a.id, {
+      title: "New Chapter Request",
+      body: `${me[0].first_name} ${me[0].last_name} has asked to start ${asked.name}.`,
+      notifType: "chapter-membership",
+    });
+    res.json({ ok: true });
+  } catch (err) {
+    console.error("POST /api/chapter-proposals:", err);
+    res.status(500).json({ error: "Server error" });
+  }
+});
+
+// DELETE /api/chapter-proposals/mine — take the request back
+app.delete("/api/chapter-proposals/mine", requireAuth, async (req, res) => {
+  try {
+    await db.query("DELETE FROM chapter_proposals WHERE user_id = $1", [req.userId]);
+    res.json({ ok: true });
+  } catch (err) {
+    console.error("DELETE /api/chapter-proposals/mine:", err);
+    res.status(500).json({ error: "Server error" });
+  }
+});
+
+// GET /api/chapter-proposals — every request waiting (arch-admin only)
+app.get("/api/chapter-proposals", requireAuth, requireArchAdmin, async (req, res) => {
+  try {
+    const { rows } = await db.query(`
+      SELECT p.user_id, p.name, p.description, p.requested_at, u.first_name, u.last_name, u.email
+      FROM chapter_proposals p JOIN users u ON u.id = p.user_id
+      WHERE p.status = 'pending' ORDER BY p.requested_at ASC
+    `);
+    res.json(rows.map(r => ({
+      userId: Number(r.user_id), name: r.name, description: r.description, requestedAt: Number(r.requested_at),
+      displayName: `${r.first_name} ${r.last_name}`, email: r.email,
+    })));
+  } catch (err) {
+    console.error("GET /api/chapter-proposals:", err);
+    res.status(500).json({ error: "Server error" });
+  }
+});
+
+// PATCH /api/chapter-proposals/:userId — { action: "approve", name, description } or { action: "decline" }
+// (arch-admin only). Approving creates the chapter with the brother who asked as its admin.
+app.patch("/api/chapter-proposals/:userId", requireAuth, requireArchAdmin, async (req, res) => {
+  try {
+    const userId = Number(req.params.userId);
+    const { action } = req.body || {};
+    if (!["approve", "decline"].includes(action)) return res.status(400).json({ error: "action must be approve or decline." });
+    if (!Number.isInteger(userId) || userId < 1 || userId > 2147483647) return res.status(404).json({ error: "Request not found." });
+    const gone = () => res.status(404).json({ error: "This request is no longer there." });
+    let name;
+    if (action === "decline") {
+      const { rows } = await db.query(
+        "UPDATE chapter_proposals SET status = 'declined' WHERE user_id = $1 AND status = 'pending' RETURNING name", [userId]);
+      if (!rows[0]) return gone();
+      name = rows[0].name;
+    } else {
+      const chapter = await checkChapterName(req.body);
+      if (chapter.error) return res.status(400).json(chapter);
+      name = chapter.name;
+      const client = await pool.connect();
+      try {
+        await client.query("BEGIN");
+        const { rowCount: there } = await client.query("DELETE FROM chapter_proposals WHERE user_id = $1 AND status = 'pending'", [userId]);
+        if (!there) { await client.query("ROLLBACK"); return gone(); }
+        const { rows } = await client.query("INSERT INTO chapters (name, description) VALUES ($1, $2) RETURNING id", [name, chapter.description]);
+        const { rowCount: placed } = await client.query(`
+          INSERT INTO chapter_memberships (chapter_id, user_id, role, status, resolved_at) VALUES ($1, $2, 'admin', 'approved', $3)
+          ON CONFLICT (user_id) DO UPDATE SET chapter_id = $1, role = 'admin', status = 'approved', resolved_at = $3
+            WHERE chapter_memberships.status = 'rejected'
+        `, [rows[0].id, userId, Date.now()]);
+        if (!placed) { await client.query("ROLLBACK"); return res.status(400).json({ error: "This brother already belongs to a chapter." }); }
+        await client.query("COMMIT");
+      } catch (err) { await client.query("ROLLBACK").catch(() => {}); throw err; }
+      finally { client.release(); }
+    }
+    sendPushToUser(userId, {
+      title: action === "approve" ? "Chapter Approved" : "Chapter Request Declined",
+      body: action === "approve" ? `${name} has been created, and you are its admin.` : `Your request to start ${name} was not approved.`,
+      notifType: "chapter-membership",
+    });
+    res.json({ ok: true });
+  } catch (err) {
+    if (err.code === "23505") return res.status(400).json({ error: "A chapter with that name already exists." });
+    console.error("PATCH /api/chapter-proposals/:userId:", err);
     res.status(500).json({ error: "Server error" });
   }
 });
@@ -3071,6 +3221,21 @@ app.delete("/api/chapters/:id/members/:userId", requireAuth, async (req, res) =>
     res.json({ ok: true });
   } catch (err) {
     console.error("DELETE /api/chapters/:id/members/:userId:", err);
+    res.status(500).json({ error: "Server error" });
+  }
+});
+
+// DELETE /api/chapters/:id/join — take back a request to join that is still waiting
+app.delete("/api/chapters/:id/join", requireAuth, async (req, res) => {
+  try {
+    const { rowCount } = await db.query(
+      "DELETE FROM chapter_memberships WHERE chapter_id = $1 AND user_id = $2 AND status = 'pending'",
+      [Number(req.params.id), req.userId]
+    );
+    if (!rowCount) return res.status(404).json({ error: "That request is no longer waiting." });
+    res.json({ ok: true });
+  } catch (err) {
+    console.error("DELETE /api/chapters/:id/join:", err);
     res.status(500).json({ error: "Server error" });
   }
 });

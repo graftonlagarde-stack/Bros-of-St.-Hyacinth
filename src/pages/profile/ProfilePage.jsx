@@ -5,6 +5,7 @@ import { AvatarInitials, AvatarPhoto } from "../../components/Avatar";
 import { AvatarUpload } from "./AvatarUpload";
 import { ChatAliasSection } from "./ChatAliasSection";
 import { AdminSection } from "./AdminSection";
+import { ProposalCard, StartChapter } from "./ChapterProposals";
 import { SetHistory } from "../workout/SetHistory";
 import PageTitle from "../../components/PageTitle";
 
@@ -28,6 +29,9 @@ export function ProfilePage({ user, onDeleted, onLogout, onAvatarUpdate, onAlias
   const [requests, setRequests]       = useState([]);
   const [chapterMsg, setChapterMsg]   = useState("");
   const [joiningId, setJoiningId]     = useState(null);
+  const [cancelling, setCancelling] = useState(false);
+  const [proposal, setProposal]       = useState(null);  // your own request to start a chapter
+  const [proposals, setProposals]     = useState([]);    // arch-admin: everyone's
   const [chapLoading, setChapLoading] = useState(false);
 
   // Arch-admin chapter management state
@@ -40,7 +44,13 @@ export function ProfilePage({ user, onDeleted, onLogout, onAvatarUpdate, onAlias
   const [editChap, setEditChap]           = useState(null); // { id, name, description }
   const [editChapError, setEditChapError] = useState("");
 
+  const loadProposals = () => Promise.all([
+    api.getMyChapterProposal().then(setProposal),
+    isArchAdmin && api.getChapterProposals().then(setProposals),
+  ]).catch(() => {});
+
   useEffect(() => {
+    loadProposals();
     api.getMyMembership().then(m => setMembership(m)).catch(() => setMembership(null));
     api.getChapters().then(setChapters).catch(() => {});
     if (isArchAdmin) api.getAdminUsers().then(u => setAllUsers(u)).catch(() => {});
@@ -64,6 +74,7 @@ export function ProfilePage({ user, onDeleted, onLogout, onAvatarUpdate, onAlias
   // Poll membership and pending requests every 30 seconds
   usePolling(() => {
     api.getMyMembership().then(m => setMembership(m)).catch(() => {});
+    loadProposals();
     if (membership?.status === "approved") {
       api.getChapterRequests(membership.chapter_id).then(setRequests).catch(() => {});
     }
@@ -92,6 +103,18 @@ export function ProfilePage({ user, onDeleted, onLogout, onAvatarUpdate, onAlias
       setChapterMsg("Request submitted! Awaiting approval from the chapter admin.");
     } catch (err) { setChapterMsg(err.message); }
     finally { setJoiningId(null); }
+  };
+
+  // If it was answered in the meantime, the answer stands and is shown instead
+  const handleCancelJoin = async () => {
+    setCancelling(true); setChapterMsg("");
+    try { await api.cancelJoin(membership.chapter_id); }
+    catch (err) { if (err.status !== 404) setChapterMsg("That did not go through. Please try again."); }
+    try {
+      setMembership(await api.getMyMembership());
+      setChapters(await api.getChapters());
+    } catch {}
+    finally { setCancelling(false); }
   };
 
   const handleLeave = async () => {
@@ -284,6 +307,8 @@ export function ProfilePage({ user, onDeleted, onLogout, onAvatarUpdate, onAlias
           <div style={{color:"var(--muted)",fontSize:13}}>
             Your account is awaiting admin approval. You'll be able to request a chapter once you're approved.
           </div>
+        ) : proposal?.status === "pending" && membership?.status !== "approved" ? (
+          <StartChapter proposal={proposal} onChanged={loadProposals} />
         ) : membership === null ? (
           /* No membership — show chapter directory */
           <div>
@@ -310,6 +335,7 @@ export function ProfilePage({ user, onDeleted, onLogout, onAvatarUpdate, onAlias
                 </button>
               </div>
             ))}
+            {!isArchAdmin && <StartChapter proposal={proposal} onChanged={loadProposals} />}
           </div>
         ) : membership.status === "pending" ? (
           /* Pending */
@@ -319,6 +345,8 @@ export function ProfilePage({ user, onDeleted, onLogout, onAvatarUpdate, onAlias
             <div style={{color:"var(--muted)",fontSize:12,marginTop:12}}>
               Your request is awaiting approval from the chapter admin.
             </div>
+            <button className="btn" style={{marginTop:16,fontSize:11,padding:"8px 16px"}}
+              disabled={cancelling} onClick={handleCancelJoin}>CANCEL REQUEST</button>
           </div>
         ) : membership.status === "rejected" ? (
           /* Rejected */
@@ -340,6 +368,7 @@ export function ProfilePage({ user, onDeleted, onLogout, onAvatarUpdate, onAlias
                 </button>
               </div>
             ))}
+            {!isArchAdmin && <StartChapter proposal={proposal} onChanged={loadProposals} />}
           </div>
         ) : (
           /* Approved member */
@@ -414,6 +443,16 @@ export function ProfilePage({ user, onDeleted, onLogout, onAvatarUpdate, onAlias
             background:"linear-gradient(90deg,#ffaa00,#ff6600)",backgroundSize:"300% 100%",
             opacity:0.5,animation:"sheen 2s var(--soft-steps) infinite"}} />
           {sectionTitle("Arch-Admin: Chapter Management")}
+
+          {/* Brothers asking to start a chapter */}
+          {proposals.length > 0 && (
+            <div style={{marginBottom:24}}>
+              <div style={{fontFamily:"'Orbitron',sans-serif",fontSize:10,letterSpacing:2,
+                color:"#ffaa00",marginBottom:10}}>REQUESTS TO START A CHAPTER ({proposals.length})</div>
+              {proposals.map(p => <ProposalCard key={`${p.userId}-${p.requestedAt}`} proposal={p}
+                onChanged={() => Promise.all([loadProposals(), api.getChapters().then(setChapters)]).catch(() => {})} />)}
+            </div>
+          )}
 
           {/* Create chapter */}
           <div style={{marginBottom:20}}>

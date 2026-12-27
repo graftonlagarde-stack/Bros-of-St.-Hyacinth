@@ -1762,3 +1762,9 @@
   .sets-hint, .sets-ask { font-size: 13px; color: var(--muted); margin-bottom: 12px; } .sets-ask { color: var(--text); } .sets-error { font-size: 13px; color: #ff4455; margin-bottom: 12px; }
   .sets-buttons { display: flex; gap: 8px; } .sets-buttons .btn { flex: 1; justify-content: center; } .sets-buttons .btn.danger:not(.btn-primary) { color: #ff4455 !important; border-color: rgba(255,68,85,.4) !important; }
   .sets-more { width: 100%; justify-content: center; margin-top: 14px; } .sets-none { text-align: center; padding: 28px 0; color: var(--muted); }
+
+  /* ── Asking to start a chapter ── */
+  .start-chapter { border: 1px solid rgba(136,255,0,.14); border-radius: 10px; padding: 14px 16px; margin-top: 16px; font-size: 14px; }
+  .start-chapter + .start-chapter { margin-top: 10px; } .start-chapter .sets-buttons { margin-top: 14px; }
+  .start-title { font: 700 10px 'Orbitron',sans-serif; letter-spacing: 2px; text-transform: uppercase; color: var(--accent); margin-bottom: 10px; }
+  .start-chapter p { margin: 4px 0 12px; font-size: 13px; opacity: .78; } .start-chapter .form-label { margin: 10px 0 4px; } .start-chapter input { width: 100%; box-sizing: border-box; margin-bottom: 2px; } .start-chapter .sets-error { margin: 10px 0 0; } .start-chapter > .btn { font-size: 11px; padding: 8px 16px; }
