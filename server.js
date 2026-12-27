@@ -8,9 +8,6 @@
 //   GET    /api/auth/me               — verify token, return user info
 //   DELETE /api/auth/account          — delete own account (password x2)
 //   GET    /api/community/users       — all users' lift logs (excluding caller)
-//   GET    /api/logs                  — caller's own lift logs
-//   POST   /api/logs                  — add a lift log entry
-//   DELETE /api/logs/:id              — delete one lift log entry
 //   GET    /api/board/messages        — newest page (50); ?since=ts for new, ?before=ts for older pages
 //   POST   /api/board/messages        — post a new message
 //   POST   /api/board/reactions       — toggle a reaction on a message
@@ -691,56 +688,63 @@ async function initDb() {
   }
   if (yearlessSessions.length > 0) console.log(`📅 Added years to ${yearlessSessions.length} workout session date(s).`);
 
-  // Step 3: Seed personal_records and session_sets from lift_logs.
-  // Re-seeds session_sets every startup but uses INSERT ... ON CONFLICT DO NOTHING
-  // to avoid creating duplicates. personal_records uses GREATEST to keep best value.
-  const BODYWEIGHT_EXERCISES = ["Pull-up", "Push-up", "Dips"];
-  const { rows: legacyLogs } = await db.query("SELECT * FROM lift_logs ORDER BY ts ASC");
-  for (const log of legacyLogs) {
-    const isBodyweight = BODYWEIGHT_EXERCISES.includes(log.exercise);
-    let prValue;
-    if (isBodyweight) {
-      prValue = Number(log.weight);
-    } else {
-      const reps = Number(log.rep_cat) || 1;
-      const w    = Number(log.weight);
-      prValue = reps === 1 ? w : Math.round(w * (1 + reps / 30));
+  // Step 3: The old logging system (lift_logs) is brought into the new one a single time.
+  // Once that has succeeded it is written down in one_time_jobs and never runs again, so a set
+  // that was later corrected or deleted cannot come back. lift_logs stays only as a backup:
+  // nothing reads or writes it any more.
+  await db.query("CREATE TABLE IF NOT EXISTS one_time_jobs (name TEXT PRIMARY KEY, done_at BIGINT NOT NULL)");
+  const { rows: imported } = await db.query("SELECT 1 FROM one_time_jobs WHERE name = 'lift_logs_import'");
+  if (!imported[0]) {
+    const BODYWEIGHT_EXERCISES = ["Pull-up", "Push-up", "Dips"];
+    const { rows: legacyLogs } = await db.query("SELECT * FROM lift_logs ORDER BY ts ASC");
+    for (const log of legacyLogs) {
+      const isBodyweight = BODYWEIGHT_EXERCISES.includes(log.exercise);
+      let prValue;
+      if (isBodyweight) {
+        prValue = Number(log.weight);
+      } else {
+        const reps = Number(log.rep_cat) || 1;
+        const w    = Number(log.weight);
+        prValue = reps === 1 ? w : Math.round(w * (1 + reps / 30));
+      }
+      // Body-weight-adjusted exercises get their PRs from recomputeBodyweightPrs()
+      // (it needs the user's body weight); never seed them with the plain formula.
+      if (!isBwExercise(log.exercise)) {
+      await db.query(`
+        INSERT INTO personal_records (user_id, exercise, value, updated_at)
+        VALUES ($1, $2, $3, $4)
+        ON CONFLICT (user_id, exercise) DO UPDATE
+          SET value = GREATEST(personal_records.value, $3),
+              updated_at = CASE WHEN $3 > personal_records.value THEN $4 ELSE personal_records.updated_at END
+      `, [log.user_id, log.exercise, prValue, Number(log.ts)]);
+      }
+      const { rows: sessRows } = await db.query(`
+        INSERT INTO workout_sessions (user_id, date, created_at)
+        VALUES ($1, $2, $3)
+        ON CONFLICT (user_id, date) DO UPDATE SET date = EXCLUDED.date
+        RETURNING id
+      `, [log.user_id, withSessionYear(log.date, log.ts), Number(log.ts)]);
+      const sessionId = sessRows[0].id;
+      // Only insert if this exact rep_cat entry doesn't already exist
+      await db.query(`
+        INSERT INTO session_sets (session_id, user_id, exercise, set_type, weight, reps, duration_seconds, migrated, created_at)
+        SELECT $1, $2, $3, $4, $5, $6, NULL, TRUE, $7
+        WHERE NOT EXISTS (
+          SELECT 1 FROM session_sets
+          WHERE session_id = $1 AND exercise = $3 AND migrated = TRUE
+            AND reps = $6
+            AND (weight = $5 OR ($5 IS NULL AND weight IS NULL))
+        )
+      `, [
+        sessionId, log.user_id, log.exercise,
+        isBodyweight ? "bodyweight" : "weighted",
+        isBodyweight ? null : Number(log.weight),
+        isBodyweight ? Number(log.weight) : Number(log.rep_cat),
+        Number(log.ts),
+      ]);
     }
-    // Body-weight-adjusted exercises get their PRs from recomputeBodyweightPrs()
-    // (it needs the user's body weight); never seed them with the plain formula.
-    if (!isBwExercise(log.exercise)) {
-    await db.query(`
-      INSERT INTO personal_records (user_id, exercise, value, updated_at)
-      VALUES ($1, $2, $3, $4)
-      ON CONFLICT (user_id, exercise) DO UPDATE
-        SET value = GREATEST(personal_records.value, $3),
-            updated_at = CASE WHEN $3 > personal_records.value THEN $4 ELSE personal_records.updated_at END
-    `, [log.user_id, log.exercise, prValue, Number(log.ts)]);
-    }
-    const { rows: sessRows } = await db.query(`
-      INSERT INTO workout_sessions (user_id, date, created_at)
-      VALUES ($1, $2, $3)
-      ON CONFLICT (user_id, date) DO UPDATE SET date = EXCLUDED.date
-      RETURNING id
-    `, [log.user_id, withSessionYear(log.date, log.ts), Number(log.ts)]);
-    const sessionId = sessRows[0].id;
-    // Only insert if this exact rep_cat entry doesn't already exist
-    await db.query(`
-      INSERT INTO session_sets (session_id, user_id, exercise, set_type, weight, reps, duration_seconds, migrated, created_at)
-      SELECT $1, $2, $3, $4, $5, $6, NULL, TRUE, $7
-      WHERE NOT EXISTS (
-        SELECT 1 FROM session_sets
-        WHERE session_id = $1 AND exercise = $3 AND migrated = TRUE
-          AND reps = $6
-          AND (weight = $5 OR ($5 IS NULL AND weight IS NULL))
-      )
-    `, [
-      sessionId, log.user_id, log.exercise,
-      isBodyweight ? "bodyweight" : "weighted",
-      isBodyweight ? null : Number(log.weight),
-      isBodyweight ? Number(log.weight) : Number(log.rep_cat),
-      Number(log.ts),
-    ]);
+    await db.query("INSERT INTO one_time_jobs (name, done_at) VALUES ('lift_logs_import', $1) ON CONFLICT DO NOTHING", [Date.now()]);
+    console.log(`📦 Old lift logs imported for the last time (${legacyLogs.length}).`);
   }
   // Body-weight-adjusted exercises have no PR until the user logs a body weight.
   // Clears PRs left over from the old (added-weight-only) formula; idempotent.
@@ -1439,59 +1443,6 @@ app.post("/api/auth/reset-password", async (req, res) => {
 });
 
 // ═════════════════════════════════════════════════════════════════════════════
-// LIFT LOG ROUTES
-// ═════════════════════════════════════════════════════════════════════════════
-
-app.get("/api/logs", requireAuth, async (req, res) => {
-  try {
-    const { rows } = await db.query(
-      "SELECT * FROM lift_logs WHERE user_id = $1 ORDER BY ts ASC", [req.userId]
-    );
-    return res.json(rows.map(r => ({
-      id:       Number(r.id),
-      exercise: r.exercise,
-      repCat:   r.rep_cat,
-      weight:   Number(r.weight),
-      date:     r.date,
-      ts:       Number(r.ts),
-    })));
-  } catch (err) {
-    console.error("getLogs:", err);
-    return res.status(500).json({ error: "Server error." });
-  }
-});
-
-app.post("/api/logs", requireAuth, async (req, res) => {
-  try {
-    const { exercise, repCat, weight, date, ts } = req.body;
-    if (!exercise || repCat == null || weight == null || !date || !ts)
-      return res.status(400).json({ error: "Missing required fields." });
-
-    const { rows } = await db.query(
-      "INSERT INTO lift_logs (user_id, exercise, rep_cat, weight, date, ts) VALUES ($1,$2,$3,$4,$5,$6) RETURNING id",
-      [req.userId, exercise, repCat, weight, date, ts]
-    );
-    return res.status(201).json({ id: Number(rows[0].id) });
-  } catch (err) {
-    console.error("addLog:", err);
-    return res.status(500).json({ error: "Server error." });
-  }
-});
-
-app.delete("/api/logs/:id", requireAuth, async (req, res) => {
-  try {
-    const { rowCount } = await db.query(
-      "DELETE FROM lift_logs WHERE id = $1 AND user_id = $2", [req.params.id, req.userId]
-    );
-    if (rowCount === 0) return res.status(404).json({ error: "Log not found." });
-    return res.json({ ok: true });
-  } catch (err) {
-    console.error("deleteLog:", err);
-    return res.status(500).json({ error: "Server error." });
-  }
-});
-
-// ═════════════════════════════════════════════════════════════════════════════
 // WORKOUT ROUTES (new session-based system)
 // ═════════════════════════════════════════════════════════════════════════════
 
@@ -1646,80 +1597,133 @@ app.post("/api/workout/session/:sessionId/sets", requireAuth, async (req, res) =
   }
 });
 
-// DELETE /api/workout/sets/:setId — delete a set and recompute PR
+// Whose logged sets a person may look through and correct: their own; anyone's for the
+// arch-admin; for a chapter admin, those of the chapter's approved members.
+async function mayManageLogs(userId, ownerId) {
+  if (Number(userId) === Number(ownerId)) return true;
+  const { rows } = await db.query(`
+    SELECT 1 FROM users WHERE id = $1 AND role = 'arch_admin'
+    UNION ALL
+    SELECT 1 FROM chapter_memberships a
+    JOIN chapter_memberships m ON m.chapter_id = a.chapter_id AND m.user_id = $2 AND m.status = 'approved'
+    WHERE a.user_id = $1 AND a.role = 'admin' AND a.status = 'approved'
+  `, [userId, ownerId]);
+  return rows.length > 0;
+}
+
+// Work out a person's record for one exercise again, from every set they have logged
+async function recomputePr(userId, exercise) {
+  if (isBwExercise(exercise)) return recomputeBodyweightPrs(userId, exercise); // needs the weigh-in timeline
+  const { rows } = await db.query(
+    "SELECT set_type, weight, reps, duration_seconds FROM session_sets WHERE user_id = $1 AND exercise = $2",
+    [userId, exercise]
+  );
+  let best = 0;
+  for (const s of rows) best = Math.max(best, computePrValue(exercise, s.set_type, Number(s.weight), Number(s.reps), Number(s.duration_seconds)) || 0);
+  if (best <= 0) {
+    await db.query("DELETE FROM personal_records WHERE user_id = $1 AND exercise = $2", [userId, exercise]);
+  } else {
+    await db.query(`
+      INSERT INTO personal_records (user_id, exercise, value, updated_at)
+      VALUES ($1, $2, $3, $4)
+      ON CONFLICT (user_id, exercise) DO UPDATE SET value = $3, updated_at = $4
+    `, [userId, exercise, best, Date.now()]);
+  }
+}
+
+// The set, if the caller may change it
+async function manageableSet(req) {
+  const id = Number(req.params.setId);
+  if (!Number.isInteger(id) || id < 1 || id > 2147483647) return null;
+  const { rows } = await db.query("SELECT * FROM session_sets WHERE id = $1", [id]);
+  return rows[0] && await mayManageLogs(req.userId, rows[0].user_id) ? rows[0] : null;
+}
+
+// PATCH /api/workout/sets/:setId — correct a set. With count > 1 it becomes that many equal
+// sets on the same day (a whole day's push-ups logged as one set, put right).
+app.patch("/api/workout/sets/:setId", requireAuth, async (req, res) => {
+  try {
+    const { exercise, setType, weight, reps, durationSeconds, count = 1 } = req.body;
+    const whole = (v, max) => Number.isInteger(v) && v >= 1 && v <= max;
+    if (typeof exercise !== "string" || !exercise.trim() || exercise.length > 60
+      || !["weighted", "bodyweight", "duration"].includes(setType) || !whole(count, 50)
+      || (setType === "duration" ? !whole(durationSeconds, 86400) : !whole(reps, 10000))
+      || (setType === "weighted" && !(typeof weight === "number" && weight >= 0 && weight <= 5000)))
+      return res.status(400).json({ error: "Please check the numbers." });
+    const old = await manageableSet(req);
+    if (!old) return res.status(404).json({ error: "Set not found" });
+
+    const values = [exercise, setType, setType === "weighted" ? weight : null, setType === "duration" ? null : reps, setType === "duration" ? durationSeconds : null];
+    const client = await pool.connect();
+    try {
+      await client.query("BEGIN");
+      const { rowCount } = await client.query(
+        "UPDATE session_sets SET exercise = $1, set_type = $2, weight = $3, reps = $4, duration_seconds = $5 WHERE id = $6", [...values, old.id]);
+      if (!rowCount) { await client.query("ROLLBACK"); return res.status(404).json({ error: "Set not found" }); }
+      if (count > 1) await client.query(`
+        INSERT INTO session_sets (session_id, user_id, exercise, set_type, weight, reps, duration_seconds, migrated, created_at)
+        SELECT session_id, user_id, exercise, set_type, weight, reps, duration_seconds, migrated, created_at + n
+        FROM session_sets, generate_series(1, $2::int) AS n WHERE id = $1
+      `, [old.id, count - 1]);
+      await client.query("COMMIT");
+    } catch (err) { await client.query("ROLLBACK").catch(() => {}); throw err; }
+    finally { client.release(); }
+
+    await recomputePr(old.user_id, exercise);
+    if (old.exercise !== exercise) await recomputePr(old.user_id, old.exercise);
+    res.json({ ok: true });
+  } catch (err) {
+    console.error("PATCH /api/workout/sets/:setId:", err);
+    res.status(500).json({ error: "Server error" });
+  }
+});
+
+// DELETE /api/workout/sets/:setId — delete a set and recompute the record
 app.delete("/api/workout/sets/:setId", requireAuth, async (req, res) => {
   try {
-    // Get the set before deleting so we know the exercise
-    const { rows: setRows } = await db.query(
-      "SELECT * FROM session_sets WHERE id = $1 AND user_id = $2",
-      [req.params.setId, req.userId]
-    );
-    if (setRows.length === 0) return res.status(404).json({ error: "Set not found" });
-    const deletedSet = setRows[0];
-
-    await db.query(
-      "DELETE FROM session_sets WHERE id = $1 AND user_id = $2",
-      [req.params.setId, req.userId]
-    );
-
-    // Body-weight-adjusted exercises have their own recompute (needs the weigh-in timeline)
-    if (isBwExercise(deletedSet.exercise)) {
-      await recomputeBodyweightPrs(req.userId, deletedSet.exercise);
-      return res.json({ ok: true, exercise: deletedSet.exercise });
-    }
-
-    // Recompute PR for this exercise from all remaining non-migrated sets
-    const { rows: remaining } = await db.query(
-      "SELECT set_type, weight, reps, duration_seconds FROM session_sets WHERE user_id = $1 AND exercise = $2 AND migrated = FALSE",
-      [req.userId, deletedSet.exercise]
-    );
-
-    if (remaining.length === 0) {
-      // Also check personal_records seeded from lift_logs (legacy PRs still valid)
-      // Just delete the PR entry if no real sets remain
-      await db.query(
-        "DELETE FROM personal_records WHERE user_id = $1 AND exercise = $2",
-        [req.userId, deletedSet.exercise]
-      );
-    } else {
-      // Find the best PR value among remaining sets
-      let bestPr = 0;
-      for (const s of remaining) {
-        const v = computePrValue(deletedSet.exercise, s.set_type, Number(s.weight), Number(s.reps), Number(s.duration_seconds));
-        if (v > bestPr) bestPr = v;
-      }
-      await db.query(
-        "UPDATE personal_records SET value = $1, updated_at = $2 WHERE user_id = $3 AND exercise = $4",
-        [bestPr, Date.now(), req.userId, deletedSet.exercise]
-      );
-    }
-
-    res.json({ ok: true, exercise: deletedSet.exercise });
+    const set = await manageableSet(req);
+    if (!set) return res.status(404).json({ error: "Set not found" });
+    await db.query("DELETE FROM session_sets WHERE id = $1", [set.id]);
+    await recomputePr(set.user_id, set.exercise);
+    res.json({ ok: true, exercise: set.exercise });
   } catch (err) {
     console.error("DELETE /api/workout/sets/:setId:", err);
     res.status(500).json({ error: "Server error" });
   }
 });
 
+// Every workout of a person, each with its sets, oldest first
+async function workoutHistory(userId) {
+  const { rows: sessions } = await db.query(
+    "SELECT * FROM workout_sessions WHERE user_id = $1 ORDER BY created_at ASC", [userId]
+  );
+  const { rows: sets } = await db.query(
+    "SELECT * FROM session_sets WHERE user_id = $1 ORDER BY created_at ASC, id ASC", [userId]
+  );
+  const setsBySession = {};
+  for (const s of sets) (setsBySession[s.session_id] ||= []).push(shapeSet(s));
+  return sessions.map(s => ({ ...s, sets: setsBySession[s.id] || [] }));
+}
+
 // GET /api/workout/history — past sessions with sets for progress charts
 app.get("/api/workout/history", requireAuth, async (req, res) => {
   try {
-    const { rows: sessions } = await db.query(
-      "SELECT * FROM workout_sessions WHERE user_id = $1 ORDER BY created_at ASC",
-      [req.userId]
-    );
-    const { rows: sets } = await db.query(
-      "SELECT * FROM session_sets WHERE user_id = $1 ORDER BY created_at ASC",
-      [req.userId]
-    );
-    const setsBySession = {};
-    for (const s of sets) {
-      if (!setsBySession[s.session_id]) setsBySession[s.session_id] = [];
-      setsBySession[s.session_id].push(shapeSet(s));
-    }
-    res.json(sessions.map(s => ({ ...s, sets: setsBySession[s.id] || [] })));
+    res.json(await workoutHistory(req.userId));
   } catch (err) {
     console.error("GET /api/workout/history:", err);
+    res.status(500).json({ error: "Server error" });
+  }
+});
+
+// GET /api/users/:id/workout-history — the same for someone whose logs the caller manages
+app.get("/api/users/:id/workout-history", requireAuth, async (req, res) => {
+  try {
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id) || id < 1 || id > 2147483647 || !await mayManageLogs(req.userId, id))
+      return res.status(403).json({ error: "Forbidden." });
+    res.json(await workoutHistory(id));
+  } catch (err) {
+    console.error("GET /api/users/:id/workout-history:", err);
     res.status(500).json({ error: "Server error" });
   }
 });
@@ -3150,10 +3154,10 @@ app.get("/api/chapters/:id/stats", requireAuth, async (req, res) => {
         u.id, u.first_name, u.last_name,
         COUNT(ll.id) AS total_lifts,
         MAX(ll.weight) AS max_weight,
-        COUNT(DISTINCT ll.date) AS days_logged
+        COUNT(DISTINCT ll.session_id) AS days_logged
       FROM chapter_memberships cm
       JOIN users u ON u.id = cm.user_id
-      LEFT JOIN lift_logs ll ON ll.user_id = u.id
+      LEFT JOIN session_sets ll ON ll.user_id = u.id
       WHERE cm.chapter_id = $1 AND cm.status = 'approved' AND u.role != 'new_user'
       GROUP BY u.id
       ORDER BY total_lifts DESC, days_logged DESC

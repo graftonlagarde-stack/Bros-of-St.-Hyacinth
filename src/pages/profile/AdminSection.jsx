@@ -4,7 +4,7 @@ import { api } from "../../lib/api";
 import { AvatarInitials } from "../../components/Avatar";
 
 // ─── ADMIN SECTION ────────────────────────────────────────────────────────────
-export function AdminSection({ currentUser, cardStyle, sectionTitle }) {
+export function AdminSection({ currentUser, cardStyle, sectionTitle, onLogs }) {
   const [users, setUsers]     = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError]     = useState("");
@@ -107,6 +107,14 @@ export function AdminSection({ currentUser, cardStyle, sectionTitle }) {
                 background:"rgba(136,255,0,0.06)",border:"1px solid rgba(136,255,0,0.2)",
                 color:"var(--accent)",fontFamily:"'Orbitron',sans-serif",letterSpacing:1}}>
               {u.role === "admin" ? "DEMOTE" : "MAKE ADMIN"}
+            </button>
+          )}
+          {isArchAdmin && !isMe && (
+            <button onClick={() => onLogs(u)}
+              style={{fontSize:9,padding:"3px 8px",cursor:"pointer",borderRadius:6,whiteSpace:"nowrap",
+                background:"rgba(136,255,0,0.06)",border:"1px solid rgba(136,255,0,0.2)",
+                color:"var(--accent)",fontFamily:"'Orbitron',sans-serif",letterSpacing:1}}>
+              SETS
             </button>
           )}
           {canDelete(u) && (

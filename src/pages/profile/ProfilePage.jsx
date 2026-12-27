@@ -5,6 +5,7 @@ import { AvatarInitials, AvatarPhoto } from "../../components/Avatar";
 import { AvatarUpload } from "./AvatarUpload";
 import { ChatAliasSection } from "./ChatAliasSection";
 import { AdminSection } from "./AdminSection";
+import { SetHistory } from "../workout/SetHistory";
 import PageTitle from "../../components/PageTitle";
 
 export function ProfilePage({ user, onDeleted, onLogout, onAvatarUpdate, onAliasUpdate }) {
@@ -12,6 +13,7 @@ export function ProfilePage({ user, onDeleted, onLogout, onAvatarUpdate, onAlias
   const isArchAdmin = user.role === "arch_admin";
   const isAdmin = user.role === "arch_admin" || user.role === "admin";
   const isNewUser = user.role === "new_user";
+  const [logsOf, setLogsOf] = useState(null); // the brother whose sets an admin is correcting
 
   // Account section state
   const [deleteStep, setDeleteStep] = useState(false);
@@ -187,8 +189,9 @@ export function ProfilePage({ user, onDeleted, onLogout, onAvatarUpdate, onAlias
     </div>
   );
 
-  return (
-    <div className="page page-solo" style={{maxWidth:680}}>
+  return (<>
+    {logsOf && <SetHistory person={logsOf} onClose={() => setLogsOf(null)} />}
+    <div className="page page-solo" style={{maxWidth:680, display: logsOf ? "none" : undefined}}>
       {/* Accent line */}
       <div style={{position:"fixed",top:0,left:0,right:0,height:1,zIndex:10,
         background:"linear-gradient(90deg,#88ff00,#aaffee,#88ff00)",
@@ -356,12 +359,17 @@ export function ProfilePage({ user, onDeleted, onLogout, onAvatarUpdate, onAlias
                   {m.role==="admin" && <span style={{fontSize:10,color:"#88ff00",marginLeft:8,
                     fontFamily:"'Orbitron',sans-serif",letterSpacing:1}}>ADMIN</span>}
                 </div>
-                {/* Chapter admin can remove non-admin members */}
+                {/* Chapter admin can correct members' sets, and remove non-admin members */}
+                <div style={{display:"flex",gap:6}}>
+                {membership.role==="admin" && m.id!==user.id && (
+                  <button className="btn" style={{fontSize:10,padding:"3px 8px"}} onClick={()=>setLogsOf(m)}>SETS</button>
+                )}
                 {membership.role==="admin" && m.role!=="admin" && m.id!==user.id && (
                   <button className="btn" style={{fontSize:10,padding:"3px 8px",color:"#ff4455",
                     borderColor:"rgba(255,68,85,0.3)"}}
                     onClick={()=>handleRemoveMember(m.id, m.displayName)}>REMOVE</button>
                 )}
+                </div>
               </div>
             ))}
 
@@ -515,9 +523,9 @@ export function ProfilePage({ user, onDeleted, onLogout, onAvatarUpdate, onAlias
 
       {/* ── Section 5: Admin Panel (admin and arch-admin only) ── */}
       {isAdmin && (
-        <AdminSection currentUser={user} cardStyle={cardStyle} sectionTitle={sectionTitle} />
+        <AdminSection onLogs={setLogsOf} currentUser={user} cardStyle={cardStyle} sectionTitle={sectionTitle} />
       )}
 
     </div>
-  );
+  </>);
 }

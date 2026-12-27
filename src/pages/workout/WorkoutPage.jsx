@@ -6,6 +6,7 @@ import { EXERCISES, EXERCISE_GROUPS, EXERCISE_MAP, bodyWeightAt, bodyWeightScrol
 import { formatDuration, normDate } from "../../lib/format";
 import { BodyWeightPanel, BodyWeightQuickEntry } from "./bodyWeight";
 import { BodyFatPanel } from "./BodyFatPanel";
+import { SetHistory } from "./SetHistory";
 import PageTitle from "../../components/PageTitle";
 
 // ─── WORKOUT PAGE ─────────────────────────────────────────────────────────────
@@ -19,6 +20,7 @@ export function WorkoutPage({ username, isNewUser }) {
   const [bodyWeights, setBodyWeights] = useState([]); // [{ id, weight, loggedAt }] oldest first
   const [newPrEx, setNewPrEx]     = useState(null);   // flash exercise name on new PR
   const [loading, setLoading]     = useState(true);
+  const [allSets, setAllSets]     = useState(false);  // looking through every set ever logged
 
   // ── Form state ─────────────────────────────────────────────────────────────
   const [group, setGroup]         = useState("Chest");
@@ -40,8 +42,9 @@ export function WorkoutPage({ username, isNewUser }) {
   const needsBw = isBwExercise(exercise);
   const awaitingBw = needsBw && bodyWeights.length === 0;
 
-  // ── Load on mount ──────────────────────────────────────────────────────────
+  // ── Load on mount, and again after sets were corrected in the full history ──
   useEffect(() => {
+    if (allSets) return;
     Promise.all([
       api.getTodaySession(),
       api.getMyPrs(),
@@ -57,7 +60,7 @@ export function WorkoutPage({ username, isNewUser }) {
       setBodyWeights(bwData.entries || []);
     }).catch(err => console.warn("WorkoutPage load:", err))
       .finally(() => setLoading(false));
-  }, [username]);
+  }, [username, allSets]);
 
   // Coming from Top Charts' "body weight needed" prompt: scroll to the body weight panel once loaded
   useEffect(() => {
@@ -262,8 +265,9 @@ export function WorkoutPage({ username, isNewUser }) {
     : null;
 
   // ── Render ────────────────────────────────────────────────────────────────
-  return (
-    <div className="page">
+  return (<>
+    {allSets && <SetHistory onClose={() => setAllSets(false)} />}
+    <div className="page" style={allSets ? { display:"none" } : undefined}>
       <PageTitle text="WORKOUT" accent="TRACKER" />
       <div className="page-sub">&ldquo;The Lord is my strength and my praise: and he is become my salvation.&rdquo; &mdash; Psalms 117:14</div>
 
@@ -389,20 +393,20 @@ export function WorkoutPage({ username, isNewUser }) {
 
         {/* Recent sets — last 4 logged, always deletable */}
         {(() => {
-          const allSets = history
+          const recent = history
             .flatMap(sess => sess.sets.map(s => ({ ...s, sessionDate: sess.date })))
             .filter(s => !s.migrated)
             .sort((a, b) => b.createdAt - a.createdAt)
             .slice(0, 4);
-          if (allSets.length === 0 && !loading) return (
+          if (recent.length === 0 && !loading) return (
             <div style={{color:"var(--muted)",fontSize:13,padding:"12px 0"}}>
               No sets logged yet. Start above!
             </div>
           );
-          return allSets.length > 0 ? (
+          return recent.length > 0 ? (
             <div style={{marginTop:16}}>
               <div className="form-label" style={{marginBottom:8}}>Recent Sets</div>
-              {allSets.map((s, i) => (
+              {recent.map((s, i) => (
                 <div key={s.id} style={{display:"flex",justifyContent:"space-between",
                   alignItems:"center",padding:"6px 0",
                   borderBottom:"1px solid rgba(136,255,0,0.05)"}}>
@@ -422,6 +426,7 @@ export function WorkoutPage({ username, isNewUser }) {
             </div>
           ) : null;
         })()}
+        {totalSetsCount > 0 && <button className="btn sets-all" onClick={() => setAllSets(true)}>See and Edit All Sets</button>}
       </div>
 
       {/* ── Progress Charts ── */}
@@ -532,5 +537,5 @@ export function WorkoutPage({ username, isNewUser }) {
       <BodyWeightPanel entries={loading ? null : bodyWeights} onLog={logBodyWeight} onDelete={removeBodyWeight} />
       <BodyFatPanel weights={loading ? null : bodyWeights} />
     </div>
-  );
+  </>);
 }

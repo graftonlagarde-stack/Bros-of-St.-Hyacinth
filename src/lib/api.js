@@ -66,7 +66,8 @@ export const api = {
   },
   addSet:             (sessionId, body) => api.post(`/api/workout/session/${sessionId}/sets`, body),
   deleteSet:          (setId)         => api.delete(`/api/workout/sets/${setId}`),
-  getWorkoutHistory:  ()              => api.get("/api/workout/history"),
+  updateSet:          (setId, body)   => api.request("PATCH", `/api/workout/sets/${setId}`, body),
+  getWorkoutHistory:  (userId)        => api.get(userId ? `/api/users/${userId}/workout-history` : "/api/workout/history"), // no id: your own
   getMyPrs:           ()              => api.get("/api/workout/prs"),
   getBodyWeights:     ()              => api.get("/api/bodyweight"),
   addBodyWeight:      (weight, loggedAt) => api.post("/api/bodyweight", { weight, loggedAt }),
