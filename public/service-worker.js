@@ -8,6 +8,11 @@ self.addEventListener("push", (event) => {
   let data = { title: "Bros of St. Hyacinth", body: "New activity in the chat." };
   try { data = event.data.json(); } catch {}
 
+  // A call's time, in this phone's own time zone
+  if (data.at && data.before) data.body = data.before + new Date(data.at).toLocaleString("en-US", {
+    month: "short", day: "numeric", hour: "numeric", minute: "2-digit",
+  });
+
   event.waitUntil(
     Promise.all([
       self.registration.showNotification(data.title, {

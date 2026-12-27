@@ -90,6 +90,7 @@ export const api = {
   // Meetings
   getMeetings:        ()              => api.get("/api/meetings"),
   createMeeting:      (body)          => api.post("/api/meetings", body),
+  updateMeeting:      (id, body)      => api.request("PATCH", `/api/meetings/${id}`, body),
   rsvpMeeting:        (id, status)    => api.request("PATCH", `/api/meetings/${id}/rsvp`, { status }),
   cancelMeeting:      (id)            => api.delete(`/api/meetings/${id}`),
   getMeetingToken:    (id)            => api.post(`/api/meetings/${id}/token`, {}),

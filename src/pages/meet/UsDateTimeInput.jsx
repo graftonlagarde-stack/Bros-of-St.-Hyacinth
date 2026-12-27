@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 
 // ─── MEET PAGE ─────────────────────────────────────────────────────────────────
 // Date & time picker that always reads Month / Day / Year (the browser's built-in
@@ -9,10 +9,13 @@ export function UsDateTimeInput({ value, onChange }) {
   const MONTHS = ["January","February","March","April","May","June","July","August","September","October","November","December"];
   const pad = (n) => String(n).padStart(2, "0");
   const blank = { month:"", day:"", year:"", hour:"", minute:"", ampm:"PM" };
-  const [p, setP] = useState(blank);
-
-  // Clear the selectors when the form is reset (value set back to "")
-  useEffect(() => { if (!value) setP(blank); }, [value]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Opens on the value it is given, if there is one
+  const [p, setP] = useState(() => {
+    if (!value) return blank;
+    const d = new Date(value), h = d.getHours();
+    return { month:String(d.getMonth()), day:String(d.getDate()), year:String(d.getFullYear()), hour:String(h % 12 || 12), minute:String(d.getMinutes()), ampm:h < 12 ? "AM" : "PM" };
+  });
+  const minutes = [...new Set([...Array.from({ length: 12 }, (_, i) => i * 5), ...(p.minute === "" ? [] : [Number(p.minute)])])].sort((a, b) => a - b);
 
   const thisYear = new Date().getFullYear();
   const years = [thisYear, thisYear + 1, thisYear + 2];
@@ -56,7 +59,7 @@ export function UsDateTimeInput({ value, onChange }) {
         </select>
         <select value={p.minute} onChange={e => update("minute", e.target.value)} style={sel}>
           <option value="">Min</option>
-          {Array.from({ length: 12 }, (_, i) => i * 5).map(m => <option key={m} value={String(m)}>{pad(m)}</option>)}
+          {minutes.map(m => <option key={m} value={String(m)}>{pad(m)}</option>)}
         </select>
         <select value={p.ampm} onChange={e => update("ampm", e.target.value)} style={sel}>
           <option value="AM">AM</option>

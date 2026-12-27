@@ -1,8 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { useIsMobile, usePolling } from "../../lib/hooks";
 import { api } from "../../lib/api";
-import { AvatarPhoto } from "../../components/Avatar";
-import { UsDateTimeInput } from "./UsDateTimeInput";
+import { CallForm } from "./CallForm";
 import { DailyCallScreen } from "./DailyCallScreen";
 import PageTitle from "../../components/PageTitle";
 
@@ -26,15 +25,14 @@ export function MeetPage({ currentUser, onCallActive }) {
   const [callRoom,    setCallRoom]    = useState(null);
   const [callRoomUrl, setCallRoomUrl] = useState(null);
 
-  // Create form state
-  const [title,       setTitle]       = useState("");
-  const [scheduledAt, setScheduledAt] = useState("");
+  // The form
+  const [form,        setForm]        = useState(null); // what the form opens with, see CallForm
+  const [formError,   setFormError]   = useState("");
+  const [ended,       setEnded]       = useState(null); // my call that has just ended, to schedule again
   const [allUsers,    setAllUsers]    = useState([]);
-  const [selectedIds, setSelectedIds] = useState(new Set());
   const [chapterUsers,setChapterUsers]= useState([]);
   const [myMembership,setMyMembership]= useState(null);
-  const [creating,    setCreating]    = useState(false);
-  const [search,      setSearch]      = useState("");
+  const [busy,        setBusy]        = useState(null); // "later" | "now" while the form is being sent
   const [confirmDeclineId, setConfirmDeclineId] = useState(null);
 
   useEffect(() => {
@@ -83,16 +81,42 @@ export function MeetPage({ currentUser, onCallActive }) {
     }
   };
 
-  const createMeeting = async () => {
-    if (!title.trim() || !scheduledAt) return;
-    setCreating(true);
+  const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const refresh  = () => api.getMeetings().then(setMeetings).catch(() => {});
+  const openForm = (start) => { setForm(start); setFormError(""); setView("create"); };
+  const peopleOf = (m) => (m.invitees || []).map(i => i.userId).filter(id => id !== currentUser.id);
+
+  const submitForm = async (call) => {
+    setBusy("later"); setFormError("");
     try {
-      let inviteeIds = [...selectedIds];
-      const data = await api.createMeeting({ title: title.trim(), scheduledAt: new Date(scheduledAt).getTime(), inviteeIds });
-      setMeetings(prev => [...prev, data.meeting].sort((a,b) => a.scheduledAt - b.scheduledAt));
-      setTitle(""); setScheduledAt(""); setSelectedIds(new Set()); setSearch(""); setView("list");
-    } catch (err) { console.warn("createMeeting:", err); }
-    finally { setCreating(false); }
+      if (form?.id) await api.updateMeeting(form.id, { ...call, timeZone });
+      else await api.createMeeting({ ...call, timeZone });
+      await refresh();
+      setEnded(null); setView("list");
+    } catch (err) {
+      console.warn("submitForm:", err);
+      if (form?.id) setFormError("The changes could not be saved. Please try again.");
+    } finally { setBusy(null); }
+  };
+
+  const startNow = async (call) => {
+    setBusy("now"); setFormError("");
+    try {
+      const { meeting } = await api.createMeeting({ ...call, scheduledAt: Date.now(), timeZone, startNow: true });
+      await refresh();
+      setEnded(null); setView("list");
+      await joinMeeting(meeting);
+    } catch (err) {
+      console.warn("startNow:", err);
+      setFormError("The call could not be started. Please try again.");
+    } finally { setBusy(null); }
+  };
+
+  // The same call, people and time of day, a week later (or the first such week still to come)
+  const scheduleAgain = (m) => {
+    const d = new Date(m.scheduledAt);
+    do d.setDate(d.getDate() + 7); while (d.getTime() <= Date.now());
+    openForm({ title: m.title, scheduledAt: d.getTime(), inviteeIds: peopleOf(m) });
   };
 
   const cancelMeeting = async (id) => {
@@ -133,6 +157,7 @@ export function MeetPage({ currentUser, onCallActive }) {
           try {
             const result = await api.leaveMeeting(mid);
             if (result?.deleted) {
+              if (activeMeeting.createdBy === currentUser.id) setEnded(meetings.find(m => m.id === mid) || activeMeeting);
               setMeetings(prev => prev.filter(m => m.id !== mid));
             } else {
               api.getMeetings().then(setMeetings).catch(() => {});
@@ -146,63 +171,8 @@ export function MeetPage({ currentUser, onCallActive }) {
 
   if (view === "create") return (
     <div style={{opacity,transition:"opacity 0.35s ease"}}>
-    <div className="page">
-      <PageTitle text="SCHEDULE" accent="CALL" />
-      <div className="card">
-        <div className="form-label" style={{marginBottom:6}}>Title</div>
-        <input value={title} onChange={e => setTitle(e.target.value)} placeholder="e.g. Weekly Check-In" style={{width:"100%",boxSizing:"border-box",marginBottom:16}} />
-        <div className="form-label" style={{marginBottom:6}}>Date & Time</div>
-        <UsDateTimeInput value={scheduledAt} onChange={setScheduledAt} />
-        <div className="form-label" style={{marginBottom:8}}>Invite</div>
-        {/* Quick-select buttons */}
-        <div style={{display:"flex",gap:8,flexWrap:"wrap",marginBottom:10}}>
-          {currentUser.role === "arch_admin" && (
-            <button className="btn" onClick={() => setSelectedIds(new Set(allUsers.filter(u => u.id !== currentUser.id).map(u => u.id)))}
-              style={{fontSize:11,padding:"4px 12px"}}>All Brothers</button>
-          )}
-          {myMembership && chapterUsers.length > 0 && (
-            <button className="btn" onClick={() => {
-              const ids = new Set(selectedIds);
-              chapterUsers.filter(u => (u.userId || u.id) !== currentUser.id).forEach(u => ids.add(u.userId || u.id));
-              setSelectedIds(ids);
-            }} style={{fontSize:11,padding:"4px 12px"}}>{myMembership.chapter_name || "My Chapter"}</button>
-          )}
-          {selectedIds.size > 0 && (
-            <button className="btn" onClick={() => setSelectedIds(new Set())}
-              style={{fontSize:11,padding:"4px 12px",color:"rgba(255,68,85,0.7)",borderColor:"rgba(255,68,85,0.2)"}}>Clear</button>
-          )}
-        </div>
-        {/* Search */}
-        <input
-          value={search} onChange={e => setSearch(e.target.value)}
-          placeholder="Search by name…"
-          style={{width:"100%",boxSizing:"border-box",marginBottom:8,fontSize:13,padding:"6px 10px"}}
-        />
-        {/* User list */}
-        <div style={{maxHeight:200,overflowY:"auto",border:"1px solid var(--border)",borderRadius:10,padding:8,marginBottom:16}}>
-          {[...allUsers]
-            .sort((a,b)=>{
-              const la = (a.lastName || a.displayName.split(" ").slice(-1)[0] || "").toLowerCase();
-              const lb = (b.lastName || b.displayName.split(" ").slice(-1)[0] || "").toLowerCase();
-              return la < lb ? -1 : la > lb ? 1 : 0;
-            })
-            .filter(u => u.id !== currentUser.id)
-            .filter(u => !search.trim() || u.displayName.toLowerCase().includes(search.trim().toLowerCase()))
-            .map(u => (
-              <div key={u.id} onClick={() => setSelectedIds(prev => { const n = new Set(prev); n.has(u.id) ? n.delete(u.id) : n.add(u.id); return n; })}
-                style={{display:"flex",alignItems:"center",gap:10,padding:"8px 4px",cursor:"pointer",borderBottom:"1px solid rgba(136,255,0,0.05)"}}>
-                <div style={{width:18,height:18,borderRadius:3,border:"1px solid var(--border)",background:selectedIds.has(u.id)?"var(--accent)":"transparent",flexShrink:0}} />
-                <AvatarPhoto src={u.avatarUrl} alt={u.displayName} size={28} />
-                <span style={{fontSize:14}}>{u.displayName}</span>
-              </div>
-            ))}
-        </div>
-        <div style={{display:"flex",gap:8}}>
-          <button className="btn btn-primary" onClick={createMeeting} disabled={creating||!title.trim()||!scheduledAt} style={{flex:1}}>{creating?"Scheduling…":"Schedule Call"}</button>
-          <button className="btn" onClick={() => setView("list")} style={{padding:"0 16px"}}>Cancel</button>
-        </div>
-      </div>
-    </div>
+      <CallForm start={form} currentUser={currentUser} allUsers={allUsers} membership={myMembership} chapterUsers={chapterUsers}
+        busy={busy} error={formError} onSubmit={submitForm} onStartNow={startNow} onCancel={() => setView("list")} />
     </div>
   );
 
@@ -211,8 +181,15 @@ export function MeetPage({ currentUser, onCallActive }) {
     <div className="page">
       <PageTitle text="MEET" />
       <div className="page-sub">&ldquo;For where there are two or three gathered together in my name, there am I in the midst of them.&rdquo; &mdash; Matthew 18:20</div>
-      <button className="btn btn-primary" onClick={() => setView("create")} style={{marginBottom:20,width:"100%",fontSize:13,padding:"10px 0"}}>+ Schedule a Call</button>
+      <button className="btn btn-primary" onClick={() => openForm(null)} style={{marginBottom:20,width:"100%",fontSize:13,padding:"10px 0"}}>+ Schedule a Call</button>
       {joinError && <div style={{color:"rgba(255,68,85,0.8)",fontSize:13,marginBottom:12,padding:"8px 12px",border:"1px solid rgba(255,68,85,0.2)",borderRadius:10}}>{joinError}</div>}
+      {ended && (
+        <div className="card call-ended">
+          <span><b>{ended.title}</b> has ended.</span>
+          <button className="btn" onClick={() => scheduleAgain(ended)}>Schedule Again</button>
+          <button className="x" onClick={() => setEnded(null)} aria-label="Dismiss">✕</button>
+        </div>
+      )}
       {loading && <div style={{color:"var(--muted)",textAlign:"center",padding:32,fontFamily:"'Orbitron',sans-serif",letterSpacing:2,fontSize:12}}>LOADING…</div>}
       {!loading && meetings.length === 0 && <div style={{color:"var(--muted)",textAlign:"center",padding:32,fontSize:13}}>No upcoming calls scheduled.</div>}
       {meetings.filter(m => m.myStatus !== "declined" || m.createdBy === currentUser.id).map(m => {
@@ -243,8 +220,12 @@ export function MeetPage({ currentUser, onCallActive }) {
                 ))}
               </div>
             )}
-            <div style={{display:"flex",gap:8,flexWrap:"wrap",alignItems:"center"}}>
+            <div className={isCreator ? "call-mine" : undefined} style={{display:"flex",gap:8,flexWrap:"wrap",alignItems:"center"}}>
               {joinable && <button className="btn btn-primary" onClick={() => joinMeeting(m)} style={{fontSize:12,padding:"6px 16px"}}>{started?"Join Call":"Join Early"}</button>}
+              {isCreator && <>
+                <button className="btn" onClick={() => openForm({ id: m.id, title: m.title, scheduledAt: m.scheduledAt, inviteeIds: peopleOf(m) })} style={{fontSize:12,padding:"6px 14px"}}>Edit</button>
+                <button className="btn" onClick={() => scheduleAgain(m)} style={{fontSize:12,padding:"6px 14px"}}>Schedule Again</button>
+              </>}
               {!isCreator && m.myStatus==="invited" && !declining && <>
                 <button className="btn" onClick={() => rsvp(m.id,"accepted")} style={{fontSize:12,padding:"6px 14px",borderColor:"rgba(136,255,0,0.3)",color:"var(--accent)"}}>Accept</button>
                 <button className="btn" onClick={() => setConfirmDeclineId(m.id)} style={{fontSize:12,padding:"6px 14px",color:"rgba(255,68,85,0.7)",borderColor:"rgba(255,68,85,0.2)"}}>Decline</button>

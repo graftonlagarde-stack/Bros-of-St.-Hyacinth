@@ -3305,24 +3305,38 @@ async function dailyRequest(method, path, body) {
   return res.json();
 }
 
+// How long after its start time a call stays listed and open to anyone joining or coming back
+const CALL_OPEN_MS = 4 * 60 * 60 * 1000;
+const callExpiry = (scheduledAt) => Math.floor((Number(scheduledAt) + CALL_OPEN_MS) / 1000);
+
+// An alert ending in a time. Each phone writes the time in its own time zone (service-worker.js);
+// `body` is for one still running the old service worker: the sender's time, with the zone named.
+function timedAlert(before, at, timeZone) {
+  const fmt = (tz) => new Date(at).toLocaleString("en-US", {
+    month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZone: tz, timeZoneName: "short",
+  });
+  let when;
+  try { when = fmt(timeZone || "UTC"); } catch { when = fmt("UTC"); }
+  return { body: before + when, before, at };
+}
+
 // POST /api/meetings — create a meeting
 app.post("/api/meetings", requireAuth, async (req, res) => {
   try {
     const { rows: meRows } = await db.query("SELECT role FROM users WHERE id = $1", [req.userId]);
     if (meRows[0]?.role === 'new_user')
       return res.status(403).json({ error: "Forbidden." });
-    const { title, scheduledAt, inviteeIds } = req.body;
+    const { title, scheduledAt, inviteeIds, timeZone, startNow } = req.body;
     if (!title || !scheduledAt || !Array.isArray(inviteeIds)) {
       return res.status(400).json({ error: "title, scheduledAt, and inviteeIds required" });
     }
     // Create Daily room — falls back to placeholder if key not configured
     let roomName, roomUrl;
     if (process.env.DAILY_API_KEY) {
-      const expiry = Math.floor((scheduledAt + 3600000) / 1000);
       const room = await dailyRequest("POST", "/rooms", {
         privacy: "private", // only people holding an invitee's pass can enter (a room-level field, not a property)
         properties: {
-          exp:               expiry,
+          exp:               callExpiry(scheduledAt),
           enable_prejoin_ui: false,
           start_video_off:   true,
           start_audio_off:   false,
@@ -3362,13 +3376,11 @@ app.post("/api/meetings", requireAuth, async (req, res) => {
     // Send push notifications to invitees
     const { rows: creator } = await db.query("SELECT * FROM users WHERE id = $1", [req.userId]);
     const creatorName = displayName(creator[0]);
-    const dateStr = new Date(scheduledAt).toLocaleString("en-US", {
-      month: "short", day: "numeric", hour: "numeric", minute: "2-digit"
-    });
     for (const uid of ids) {
       sendPushToUser(uid, {
-        title: "Meeting Invitation",
-        body:  `${creatorName} invited you to "${title}" on ${dateStr}`,
+        title: startNow ? "Call Starting Now" : "Meeting Invitation",
+        ...(startNow ? { body: `${creatorName} started "${title}"` }
+          : timedAlert(`${creatorName} invited you to "${title}" on `, scheduledAt, timeZone)),
         tag:   `meeting-invite-${meeting.id}`,
         url:   "/",
         notifType: "meeting",
@@ -3404,10 +3416,63 @@ app.get("/api/meetings", requireAuth, async (req, res) => {
       JOIN meeting_invitees mi ON mi.meeting_id = m.id AND mi.user_id = $1
       WHERE m.scheduled_at > $2
       ORDER BY m.scheduled_at ASC
-    `, [req.userId, Date.now() - 3600000]); // include meetings up to 1hr past
+    `, [req.userId, Date.now() - CALL_OPEN_MS]); // include calls still open to join
     res.json(rows.map(r => shapeMeeting(r)));
   } catch (err) {
     console.error("GET /api/meetings:", err);
+    res.status(500).json({ error: "Server error" });
+  }
+});
+
+// PATCH /api/meetings/:id — change the title, time or people (creator only)
+app.patch("/api/meetings/:id", requireAuth, async (req, res) => {
+  try {
+    const { title, scheduledAt, inviteeIds, timeZone } = req.body;
+    if (typeof title !== "string" || !title.trim() || !Number.isFinite(scheduledAt) || scheduledAt <= 0 || !Array.isArray(inviteeIds))
+      return res.status(400).json({ error: "title, scheduledAt, and inviteeIds required" });
+    const { rows } = await db.query("SELECT * FROM meetings WHERE id = $1 AND created_by = $2", [req.params.id, req.userId]);
+    if (!rows[0]) return res.status(404).json({ error: "Not found" });
+    const old = rows[0], name = title.trim(), moved = Number(old.scheduled_at) !== scheduledAt;
+
+    // The room first: a call must not move to a time its room would be closed
+    if (moved && process.env.DAILY_API_KEY && !old.daily_room_name.startsWith("bshm-"))
+      await dailyRequest("POST", `/rooms/${encodeURIComponent(old.daily_room_name)}`, { properties: { exp: callExpiry(scheduledAt) } });
+
+    const wanted = [...new Set(inviteeIds.map(Number).filter(id => Number.isInteger(id) && id !== req.userId))];
+    const { rows: valid } = await db.query("SELECT id FROM users WHERE id = ANY($1) AND role != 'new_user'", [wanted]);
+    const ids = valid.map(r => Number(r.id));
+
+    const client = await pool.connect();
+    let added, removed;
+    try {
+      await client.query("BEGIN");
+      await client.query("UPDATE meetings SET title = $1, scheduled_at = $2 WHERE id = $3", [name, scheduledAt, old.id]);
+      // Someone who is in the call right now stays on it
+      ({ rows: removed } = await client.query(
+        "DELETE FROM meeting_invitees WHERE meeting_id = $1 AND user_id != $2 AND NOT (user_id = ANY($3)) AND in_call = FALSE RETURNING user_id, status",
+        [old.id, req.userId, ids]));
+      ({ rows: added } = await client.query(
+        "INSERT INTO meeting_invitees (meeting_id, user_id) SELECT $1, unnest($2::int[]) ON CONFLICT DO NOTHING RETURNING user_id",
+        [old.id, ids]));
+      // A new time: remind everyone again, and ask those who could not make the old one
+      if (moved) await client.query(
+        "UPDATE meeting_invitees SET notified_reminder = FALSE, status = CASE WHEN status = 'declined' THEN 'invited' ELSE status END WHERE meeting_id = $1",
+        [old.id]);
+      await client.query("COMMIT");
+    } catch (err) { await client.query("ROLLBACK"); throw err; }
+    finally { client.release(); }
+
+    const { rows: me } = await db.query("SELECT * FROM users WHERE id = $1", [req.userId]);
+    const isNew = new Set(added.map(r => Number(r.user_id)));
+    const push = (uid, title, text) => sendPushToUser(uid, { title, ...text, tag: `meeting-invite-${old.id}`, url: "/", notifType: "meeting" });
+    for (const uid of ids) {
+      if (isNew.has(uid)) push(uid, "Meeting Invitation", timedAlert(`${displayName(me[0])} invited you to "${name}" on `, scheduledAt, timeZone));
+      else if (moved)     push(uid, "Meeting Moved", timedAlert(`"${name}" is now on `, scheduledAt, timeZone));
+    }
+    for (const r of removed) if (r.status !== "declined") push(Number(r.user_id), "Meeting Cancelled", { body: `You are no longer invited to "${old.title}"` });
+    res.json({ ok: true });
+  } catch (err) {
+    console.error("PATCH /api/meetings/:id:", err);
     res.status(500).json({ error: "Server error" });
   }
 });
@@ -3519,7 +3584,7 @@ app.post("/api/meetings/:id/token", requireAuth, async (req, res) => {
           name: roomName,
           privacy: "private",
           properties: {
-            exp:               Math.floor((Number(meeting.scheduled_at) + 3600000) / 1000),
+            exp:               callExpiry(meeting.scheduled_at),
             enable_prejoin_ui: false,
             start_video_off:   true,
             start_audio_off:   false,
@@ -3532,16 +3597,17 @@ app.post("/api/meetings/:id/token", requireAuth, async (req, res) => {
       }
     }
 
-    // Rooms created before rooms were made private: switch them over (passes keep working)
-    await dailyRequest("POST", `/rooms/${encodeURIComponent(roomName)}`, { privacy: "private" })
-      .catch(e => console.warn("Could not make room private:", e.message));
+    // Rooms created before rooms were made private, or while calls closed after an hour: bring them
+    // up to date (passes keep working)
+    await dailyRequest("POST", `/rooms/${encodeURIComponent(roomName)}`, { privacy: "private", properties: { exp: callExpiry(meeting.scheduled_at) } })
+      .catch(e => console.warn("Could not update room:", e.message));
 
     const result = await dailyRequest("POST", "/meeting-tokens", {
       properties: {
         room_name:  roomName,
         user_name:  displayName(user),
         user_id:    String(req.userId),
-        exp:        Math.floor((Number(meeting.scheduled_at) + 3600000) / 1000),
+        exp:        callExpiry(meeting.scheduled_at),
       },
     });
     res.json({ token: result.token, roomUrl: meeting.daily_room_url, roomName });
@@ -3606,8 +3672,8 @@ setInterval(async () => {
         [row.meeting_id, row.user_id]
       );
     }
-    // Clean up expired meetings (Daily room expired = scheduled_at + 2 hours)
-    const expiryCutoff = now - 2 * 60 * 60 * 1000;
+    // Clean up expired meetings (their room has closed)
+    const expiryCutoff = now - CALL_OPEN_MS;
     const { rows: expired } = await db.query(
       "SELECT id, daily_room_name FROM meetings WHERE scheduled_at < $1 AND join_count > 1",
       [expiryCutoff]
