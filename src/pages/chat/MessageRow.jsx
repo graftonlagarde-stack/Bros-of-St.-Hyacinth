@@ -1,3 +1,4 @@
+import { ask } from "../../components/Ask";
 import { memo, useRef } from "react";
 import { AvatarPhoto } from "../../components/Avatar";
 import { FullPicker, QuickBar } from "./EmojiPickers";
@@ -159,7 +160,7 @@ export const MessageRow = memo(function MessageRow({
               <button
                 onMouseDown={e => e.stopPropagation()}
                 onTouchStart={e => e.stopPropagation()}
-                onClick={(e) => { e.stopPropagation(); if (window.confirm("Delete this message?")) act.deleteMessage(msg.id); }}
+                onClick={async (e) => { e.stopPropagation(); if (await ask({ title: "Delete Message", text: "Delete this message?", yes: "Delete", danger: true })) act.deleteMessage(msg.id); }}
                 style={{
                   background:"rgba(180,20,20,0.85)", border:"1px solid rgba(255,80,80,0.6)",
                   borderRadius:"50%", width:28, height:28, display:"flex", alignItems:"center",

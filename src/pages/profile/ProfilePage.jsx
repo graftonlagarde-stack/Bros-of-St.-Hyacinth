@@ -4,6 +4,7 @@ import { API_BASE, api } from "../../lib/api";
 import { AvatarInitials, AvatarPhoto } from "../../components/Avatar";
 import { AvatarUpload } from "./AvatarUpload";
 import { ChatAliasSection } from "./ChatAliasSection";
+import { ask } from "../../components/Ask";
 import { AdminSection } from "./AdminSection";
 import { ProposalCard, StartChapter } from "./ChapterProposals";
 import { SetHistory } from "../workout/SetHistory";
@@ -127,7 +128,7 @@ export function ProfilePage({ user, onDeleted, onLogout, onAvatarUpdate, onAlias
   };
 
   const handleLeave = async () => {
-    if (!window.confirm("Are you sure you want to leave your chapter?")) return;
+    if (!await ask({ title: "Leave Chapter", text: "Are you sure you want to leave your chapter?", yes: "Leave", danger: true })) return;
     try {
       await api.leaveChapter(membership.chapter_id);
       setMembership(null);
@@ -148,8 +149,9 @@ export function ProfilePage({ user, onDeleted, onLogout, onAvatarUpdate, onAlias
   };
 
   const handleHandOver = async (userId, name) => {
-    if (!window.confirm(`Are you sure you want to transfer the admin role to ${name}? ${isArchAdmin ? "You will become an ordinary member of it."
-      : "You will lose your admin powers and become an ordinary member. Only the new admin or the arch-admin can change this back."}`)) return;
+    if (!await ask({ title: "Transfer Admin Role", yes: "Transfer", text: <>
+      Are you sure you want to transfer the admin role to <b>{name}</b>? {isArchAdmin ? "You will become an ordinary member of the chapter."
+        : "You will lose your admin powers and become an ordinary member. Only the new admin or the arch-admin can change this back."}</> })) return;
     setChapterMsg("");
     try {
       await api.assignChapterAdmin(membership.chapter_id, userId);
@@ -162,7 +164,7 @@ export function ProfilePage({ user, onDeleted, onLogout, onAvatarUpdate, onAlias
   };
 
   const handleRemoveMember = async (userId, name) => {
-    if (!window.confirm(`Remove ${name} from the chapter?`)) return;
+    if (!await ask({ title: "Remove Member", text: <>Remove <b>{name}</b> from the chapter?</>, yes: "Remove", danger: true })) return;
     try {
       await api.removeMember(membership.chapter_id, userId);
       const m = await api.getMyMembership();
@@ -184,7 +186,7 @@ export function ProfilePage({ user, onDeleted, onLogout, onAvatarUpdate, onAlias
   };
 
   const handleDeleteChapter = async (id, name) => {
-    if (!window.confirm(`Permanently delete chapter "${name}"? This cannot be undone. All members will be removed.`)) return;
+    if (!await ask({ title: "Delete Chapter", text: <>Permanently delete <b>{name}</b>? This cannot be undone. All members will be removed.</>, yes: "Delete", danger: true })) return;
     try {
       await api.deactivateChapter(id);
       setAdminsChanged(n => n + 1);

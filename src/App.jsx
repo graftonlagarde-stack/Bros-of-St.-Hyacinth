@@ -1,5 +1,6 @@
 import { swipeLearned } from "./lib/swipePeek";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { AskWindow } from "./components/Ask";
 import { useIsMobile } from "./lib/hooks";
 import { usePushNotifications } from "./lib/push";
 import { API_BASE, api, store } from "./lib/api";
@@ -187,7 +188,7 @@ export default function App() {
 
   return (
     <>
-      
+      <AskWindow />
       <div className="app-bg"><Floor /></div>
       <div className="grid-stars" />
       {/* Landscape mode blocker */}

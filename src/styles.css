@@ -1770,3 +1770,9 @@
   .start-chapter p { margin: 4px 0 12px; font-size: 13px; opacity: .78; } .start-chapter .form-label { margin: 10px 0 4px; } .start-chapter input { width: 100%; box-sizing: border-box; margin-bottom: 2px; } .start-chapter .sets-error { margin: 10px 0 0; } .start-chapter > .btn { font-size: 11px; padding: 8px 16px; }
   .near-chapter { margin-top: 14px; font-size: 14px; } .near-chapter p { margin: 0 0 10px; font-size: 13px; opacity: .85; } .near-chapter p:only-child { margin: 0; } .near-chapter .sets-error { margin: 0 0 10px; }
   .near-chapter select { display: block; width: 100%; max-width: 420px; box-sizing: border-box; margin-bottom: 10px; }
+  /* The "are you sure?" window (components/Ask.jsx), drawn like the one for deleting an account */
+  .ask-back { position: fixed; inset: 0; z-index: 10000; background: rgba(0,0,0,.6); backdrop-filter: blur(2px); display: flex; align-items: center; justify-content: center; }
+  .ask { width: 340px; max-width: calc(100vw - 32px); box-sizing: border-box; zoom: var(--ui, 1); padding: 28px; border: 1px solid rgba(136,255,0,.3); border-radius: var(--window); background: linear-gradient(155deg,rgba(0,14,8,.99),rgba(0,5,3,1)); }
+  .ask.ask-danger { border-color: rgba(255,68,85,.3); } .ask-title { font: 700 12px 'Orbitron',sans-serif; letter-spacing: 1px; text-transform: uppercase; color: var(--accent); margin-bottom: 10px; } .ask-danger .ask-title { color: #ff4455; }
+  .ask-text { font-size: 14px; line-height: 1.5; color: var(--text); margin-bottom: 20px; overflow-wrap: anywhere; } .ask-buttons { display: flex; gap: 8px; } .ask-buttons .btn { flex: 1; justify-content: center; font-size: 10px; text-transform: uppercase; }
+  .ask-buttons .btn.ask-red { color: #ff4455 !important; border-color: rgba(255,68,85,.4) !important; }

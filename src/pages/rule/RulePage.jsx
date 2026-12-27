@@ -1,3 +1,4 @@
+import { ask } from "../../components/Ask";
 import { useEffect, useRef, useState } from "react";
 import { API_BASE } from "../../lib/api";
 import { DEFAULT_SECTION_INDEX, RULE_DEFAULTS } from "./ruleDefaults";
@@ -96,7 +97,7 @@ export function RulePage({ user }) {
   };
 
   const removeSection = async (id) => {
-    if (!window.confirm("Delete this section? This cannot be undone.")) return;
+    if (!await ask({ title: "Delete Section", text: "Delete this section? This cannot be undone.", yes: "Delete", danger: true })) return;
     setSectionIndex(prev => prev.filter(s => s.id !== id));
     setContents(prev => { const n = { ...prev }; delete n[id]; return n; });
     // Also remove from DB
@@ -231,7 +232,7 @@ export function RulePage({ user }) {
                 <button style={{...TB, padding:"2px 7px", fontSize:11,
                   color:"rgba(255,80,80,0.8)", borderColor:"rgba(255,80,80,0.3)"}}
                   title="Delete section"
-                  onMouseDown={e=>{e.preventDefault();removeSection(sec.id);}}>✕</button>
+                  onMouseDown={e=>e.preventDefault()} onClick={()=>removeSection(sec.id)}>✕</button>
               </div>
             )}
           </div>
