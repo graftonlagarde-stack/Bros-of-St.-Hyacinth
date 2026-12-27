@@ -44,6 +44,7 @@ export function ProfilePage({ user, onDeleted, onLogout, onAvatarUpdate, onAlias
   const [adminPickUser, setAdminPickUser] = useState("");
   const [editChap, setEditChap]           = useState(null); // { id, name, description }
   const [editChapError, setEditChapError] = useState("");
+  const [adminsChanged, setAdminsChanged] = useState(0);   // tells the member list to load again
 
   const loadProposals = () => Promise.all([
     api.getMyChapterProposal().then(setProposal),
@@ -165,6 +166,7 @@ export function ProfilePage({ user, onDeleted, onLogout, onAvatarUpdate, onAlias
     if (!window.confirm(`Permanently delete chapter "${name}"? This cannot be undone. All members will be removed.`)) return;
     try {
       await api.deactivateChapter(id);
+      setAdminsChanged(n => n + 1);
       const updated = await api.getChapters();
       setChapters(updated);
     } catch (err) { setChapterMsg(err.message); }
@@ -189,6 +191,7 @@ export function ProfilePage({ user, onDeleted, onLogout, onAvatarUpdate, onAlias
       const updated = await api.getChapters();
       setChapters(updated);
       setChapterMsg("Chapter admin assigned.");
+      setAdminsChanged(n => n + 1);
     } catch (err) { setChapterMsg(err.message); }
   };
 
@@ -540,7 +543,7 @@ export function ProfilePage({ user, onDeleted, onLogout, onAvatarUpdate, onAlias
                         style={{flex:1,padding:"8px 10px",background:"var(--surface)",border:"1px solid var(--border)",
                           color:"var(--text)",borderRadius:8,fontSize:13}}>
                         <option value="">Select a user…</option>
-                        {allUsers.filter(u => !u.semi).sort((a,b)=>{
+                        {allUsers.filter(u => !u.semi && u.role !== "new_user").sort((a,b)=>{
                           const la=(a.lastName||a.displayName||"").toLowerCase();
                           const lb=(b.lastName||b.displayName||"").toLowerCase();
                           return la<lb?-1:la>lb?1:0;
@@ -563,7 +566,7 @@ export function ProfilePage({ user, onDeleted, onLogout, onAvatarUpdate, onAlias
 
       {/* ── Section 5: Admin Panel (admin and arch-admin only) ── */}
       {isAdmin && (
-        <AdminSection onLogs={setLogsOf} currentUser={user} cardStyle={cardStyle} sectionTitle={sectionTitle} />
+        <AdminSection key={adminsChanged} chapterName={!isArchAdmin && membership?.status === "approved" && membership.role === "admin" ? membership.chapter_name : null} onLogs={setLogsOf} currentUser={user} cardStyle={cardStyle} sectionTitle={sectionTitle} />
       )}
 
     </div>

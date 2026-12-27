@@ -111,7 +111,8 @@ export const api = {
   // Admin
   getAdminUsers:  ()          => api.get("/api/admin/users"),
   adminDeleteUser:(id)         => api.delete(`/api/admin/users/${id}`),
-  adminSetRole:   (id, role)   => api.post(`/api/admin/users/${id}/role`, { role }),
+  getNearChapter: ()           => api.get("/api/near-chapter"),
+  pickNearChapter:(chapterId)  => api.post("/api/near-chapter", { chapterId }),
   adminApproveUser:(id, semi)  => api.post(`/api/admin/users/${id}/approve`, semi ? { semi: true } : {}),
 
   // Chapters

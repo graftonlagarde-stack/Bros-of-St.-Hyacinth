@@ -786,6 +786,19 @@ async function initDb() {
       UNIQUE(user_id)
     );
   `);
+  // The chapter a new user said is nearest (none: they said none, or have not said yet)
+  await db.query(`
+    ALTER TABLE users ADD COLUMN IF NOT EXISTS near_chapter_id INTEGER REFERENCES chapters(id) ON DELETE SET NULL;
+    ALTER TABLE users ADD COLUMN IF NOT EXISTS near_answered BOOLEAN NOT NULL DEFAULT false;
+  `);
+  // Site admins and chapter admins are the same people, each for their own chapter (see
+  // requireAdmin): a chapter's admin is a site admin, and nobody else is but the arch-admin
+  await db.query(`
+    UPDATE users SET role = 'admin' WHERE role = 'user' AND NOT limited AND id IN
+      (SELECT user_id FROM chapter_memberships WHERE role = 'admin' AND status = 'approved');
+    UPDATE users SET role = 'user' WHERE role = 'admin' AND id NOT IN
+      (SELECT user_id FROM chapter_memberships WHERE role = 'admin' AND status = 'approved')
+  `);
   // A brother's request to start a chapter: one each, kept until it is approved, cancelled
   // or replaced (a declined one stays so they can see it was declined)
   await db.query(`
@@ -943,7 +956,12 @@ const shapeUser = (u) => ({
   pages:              pagesFor(u),
 });
 // As admins see an account. The "semi" mark must never be sent to anyone else.
-const shapeUserForAdmin = (u) => ({ ...shapeUser(u), semi: u.role === "user" && u.limited });
+const shapeUserForAdmin = (u) => ({
+  ...shapeUser(u),
+  semi:         u.role === "user" && u.limited,
+  nearAnswered: u.near_answered,
+  nearChapter:  u.near_chapter,        // only when the query asked for it
+});
 
 // Middleware: refuse accounts still waiting for approval. Placed before any file
 // upload handler, so a refused upload is never read into memory.
@@ -960,18 +978,36 @@ const requireMember = async (req, res, next) => {
 };
 
 // Middleware: require arch_admin or admin role
+// An admin's powers over accounts reach only the chapter they run: req.onlyChapter is its
+// number, and null for the arch-admin, who reaches everyone. An admin with no chapter is refused.
 const requireAdmin = async (req, res, next) => {
   try {
-    const { rows } = await db.query("SELECT role FROM users WHERE id = $1", [req.userId]);
+    const { rows } = await db.query(`
+      SELECT u.role, cm.chapter_id FROM users u
+      LEFT JOIN chapter_memberships cm ON cm.user_id = u.id AND cm.role = 'admin' AND cm.status = 'approved'
+      WHERE u.id = $1`, [req.userId]);
     const user = rows[0];
-    if (!user || (user.role !== 'arch_admin' && user.role !== 'admin'))
+    if (!user || (user.role !== 'arch_admin' && !(user.role === 'admin' && user.chapter_id)))
       return res.status(403).json({ error: "Forbidden." });
     req.userRole = user.role;
+    req.onlyChapter = user.role === "admin" ? user.chapter_id : null;
     next();
   } catch (err) {
     return res.status(500).json({ error: "Server error." });
   }
 };
+
+// The accounts within an admin's reach, as a condition on users u ($1 is req.onlyChapter):
+// all of them, or the chapter's members and those who picked it as nearest and are in no other
+const WITHIN_REACH = `($1::int IS NULL
+  OR EXISTS (SELECT 1 FROM chapter_memberships m WHERE m.user_id = u.id AND m.status = 'approved' AND m.chapter_id = $1)
+  OR (u.near_chapter_id = $1 AND NOT EXISTS (SELECT 1 FROM chapter_memberships m WHERE m.user_id = u.id AND m.status = 'approved')))`;
+async function userWithinReach(req) {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id) || id < 1 || id > 2147483647) return null;
+  const { rows } = await db.query(`SELECT u.* FROM users u WHERE u.id = $2 AND ${WITHIN_REACH}`, [req.onlyChapter, id]);
+  return rows[0] || null;
+}
 
 // Middleware: keeps semi-approved members out of Chat and the Rule, in the same plain
 // words as any other refusal, so that nothing says why
@@ -1256,10 +1292,11 @@ app.get("/api/auth/verify-email", async (req, res) => {
     const user = userRows[0];
     const jwt  = signToken(user);
 
-    // Notify admins/arch-admin that a new member is awaiting approval
+    // Tell the arch-admin that a new member is awaiting approval. The admin of the chapter
+    // they pick as nearest is told when they pick it (see /api/near-chapter).
     if (user.role === 'new_user') {
       const { rows: admins } = await db.query(
-        "SELECT id FROM users WHERE role IN ('admin', 'arch_admin')"
+        "SELECT id FROM users WHERE role = 'arch_admin'"
       );
       const newName = displayName(user);
       for (const a of admins) {
@@ -1277,6 +1314,60 @@ app.get("/api/auth/verify-email", async (req, res) => {
   } catch (err) {
     console.error("verify-email:", err);
     return res.status(500).json({ error: "Server error." });
+  }
+});
+
+// ── A new user's nearest chapter ──────────────────────────────────────────────
+// Asked once, after the email address is confirmed and before the account is approved.
+
+// GET /api/near-chapter — the question, or the answer already given
+app.get("/api/near-chapter", requireAuth, async (req, res) => {
+  try {
+    const { rows } = await db.query(`
+      SELECT u.role, u.email_verified, u.near_answered, c.name FROM users u
+      LEFT JOIN chapters c ON c.id = u.near_chapter_id WHERE u.id = $1`, [req.userId]);
+    const me = rows[0];
+    if (me?.role !== "new_user" || !me.email_verified) return res.status(403).json({ error: "Forbidden." });
+    if (me.near_answered) return res.json({ answered: true, name: me.name || null });
+    const { rows: chapters } = await db.query("SELECT id, name, description FROM chapters WHERE active = true ORDER BY name");
+    res.json({ answered: false, chapters });
+  } catch (err) {
+    console.error("GET /api/near-chapter:", err);
+    res.status(500).json({ error: "Server error." });
+  }
+});
+
+// POST /api/near-chapter — { chapterId }, or null for "none near me"
+app.post("/api/near-chapter", requireAuth, async (req, res) => {
+  try {
+    const { chapterId } = req.body || {};
+    let chapter = null;
+    if (chapterId !== null) {
+      if (!Number.isInteger(chapterId) || chapterId < 1 || chapterId > 2147483647) return res.status(400).json({ error: "Please choose a chapter." });
+      const { rows } = await db.query("SELECT id, name FROM chapters WHERE id = $1 AND active = true", [chapterId]);
+      if (!rows[0]) return res.status(400).json({ error: "That chapter is no longer there. Please choose another." });
+      chapter = rows[0];
+    }
+    const { rows: me } = await db.query(`
+      UPDATE users SET near_chapter_id = $2, near_answered = true
+      WHERE id = $1 AND role = 'new_user' AND email_verified AND NOT near_answered RETURNING *`, [req.userId, chapter?.id ?? null]);
+    if (!me[0]) return res.status(400).json({ error: "This has already been answered. Please refresh the page." });
+    if (chapter) {
+      const { rows: admins } = await db.query(`
+        SELECT cm.user_id FROM chapter_memberships cm JOIN users u ON u.id = cm.user_id
+        WHERE cm.chapter_id = $1 AND cm.role = 'admin' AND cm.status = 'approved' AND u.role = 'admin'`, [chapter.id]);
+      for (const a of admins) sendPushToUser(a.user_id, {
+        title: "New member awaiting approval",
+        body:  `${displayName(me[0])} picked ${chapter.name} as the nearest chapter and needs to be approved.`,
+        tag:   `new-member-${req.userId}`,
+        url:   "/",
+        notifType: "new-member",
+      });
+    }
+    res.json({ answered: true, name: chapter?.name || null });
+  } catch (err) {
+    console.error("POST /api/near-chapter:", err);
+    res.status(500).json({ error: "Server error." });
   }
 });
 
@@ -2689,7 +2780,10 @@ app.get("/api/users", requireAuth, requireMember, async (req, res) => {
 // GET /api/admin/users — list all users (arch_admin and admin only)
 app.get("/api/admin/users", requireAuth, requireAdmin, async (req, res) => {
   try {
-    const { rows } = await db.query("SELECT * FROM users ORDER BY created_at ASC");
+    const { rows } = await db.query(`
+      SELECT u.*, c.name AS near_chapter
+      FROM users u LEFT JOIN chapters c ON c.id = u.near_chapter_id
+      WHERE ${WITHIN_REACH} ORDER BY u.created_at ASC`, [req.onlyChapter]);
     return res.json(rows.map(shapeUserForAdmin));
   } catch (err) {
     console.error("adminGetUsers:", err);
@@ -2700,8 +2794,7 @@ app.get("/api/admin/users", requireAuth, requireAdmin, async (req, res) => {
 // DELETE /api/admin/users/:id — delete a user (arch_admin can delete anyone non-arch_admin; admin can delete non-admin/non-arch_admin)
 app.delete("/api/admin/users/:id", requireAuth, requireAdmin, async (req, res) => {
   try {
-    const { rows } = await db.query("SELECT * FROM users WHERE id = $1", [req.params.id]);
-    const target = rows[0];
+    const target = await userWithinReach(req);
     if (!target) return res.status(404).json({ error: "User not found." });
 
     // Cannot delete yourself
@@ -2724,51 +2817,21 @@ app.delete("/api/admin/users/:id", requireAuth, requireAdmin, async (req, res) =
   }
 });
 
-// POST /api/admin/users/:id/role — promote/demote a user (arch_admin only)
-app.post("/api/admin/users/:id/role", requireAuth, async (req, res) => {
-  try {
-    // Only arch_admin can change roles
-    const { rows: selfRows } = await db.query("SELECT role FROM users WHERE id = $1", [req.userId]);
-    if (!selfRows[0] || selfRows[0].role !== 'arch_admin')
-      return res.status(403).json({ error: "Only the arch-admin can change roles." });
-
-    const { role } = req.body;
-    if (!['user', 'admin'].includes(role))
-      return res.status(400).json({ error: "Role must be 'user' or 'admin'." });
-
-    const { rows } = await db.query("SELECT * FROM users WHERE id = $1", [req.params.id]);
-    const target = rows[0];
-    if (!target) return res.status(404).json({ error: "User not found." });
-    if (target.role === 'arch_admin')
-      return res.status(403).json({ error: "Cannot change the arch-admin's role." });
-    if (target.limited && role === 'admin')
-      return res.status(400).json({ error: "This member is semi-approved. Make them a full member first." });
-
-    const { rows: updated } = await db.query(
-      "UPDATE users SET role = $1 WHERE id = $2 RETURNING *",
-      [role, req.params.id]
-    );
-    return res.json({ user: shapeUserForAdmin(updated[0]) });
-  } catch (err) {
-    console.error("adminSetRole:", err);
-    return res.status(500).json({ error: "Server error." });
-  }
-});
-
 // POST /api/admin/users/:id/approve — grant a pending new user full access, or with
 // { semi: true } everything but Chat and the Rule. A semi-approved member can be given
 // full access here at any time later.
 // Unlike role changes, both admin and arch_admin may approve.
 app.post("/api/admin/users/:id/approve", requireAuth, requireAdmin, async (req, res) => {
   try {
-    const { rows } = await db.query("SELECT * FROM users WHERE id = $1", [req.params.id]);
-    const target = rows[0];
+    const target = await userWithinReach(req);
     if (!target) return res.status(404).json({ error: "User not found." });
     const semi = req.body.semi === true;
     if (semi && (await db.query("SELECT 1 FROM chapter_memberships WHERE user_id = $1 AND role = 'admin'", [target.id])).rowCount)
       return res.status(400).json({ error: "This user is a chapter admin, so they need full approval." });
     const { rows: updated } = await db.query(
-      "UPDATE users SET role = 'user', limited = $2 WHERE id = $1 AND (role = 'new_user' OR (role = 'user' AND limited AND NOT $2)) RETURNING *",
+      `UPDATE users SET limited = $2,
+         role = CASE WHEN EXISTS (SELECT 1 FROM chapter_memberships WHERE user_id = $1 AND role = 'admin' AND status = 'approved') THEN 'admin' ELSE 'user' END
+       WHERE id = $1 AND (role = 'new_user' OR (role = 'user' AND limited AND NOT $2)) RETURNING *`,
       [target.id, semi]
     );
     if (!updated[0]) return res.status(400).json({ error: "User is not pending approval." });
@@ -2915,8 +2978,12 @@ app.delete("/api/chapters/:id", requireAuth, requireAdmin, async (req, res) => {
     const { rows: roleRows } = await db.query("SELECT role FROM users WHERE id = $1", [req.userId]);
     if (roleRows[0]?.role !== "arch_admin") return res.status(403).json({ error: "Arch-admin only." });
     // Hard delete — memberships cascade; its messages stay stored, out of every member's reach
-    const { rowCount } = await db.query("DELETE FROM chapters WHERE id = $1", [req.params.id]);
-    if (!rowCount) return res.status(404).json({ error: "Chapter not found." });
+    // Its admin goes back to being an ordinary member, in the same step
+    const { rows: gone } = await db.query(`
+      WITH was AS (UPDATE users SET role = 'user' WHERE role = 'admin' AND id IN
+        (SELECT user_id FROM chapter_memberships WHERE chapter_id = $1 AND role = 'admin'))
+      DELETE FROM chapters WHERE id = $1 RETURNING id`, [req.params.id]);
+    if (!gone[0]) return res.status(404).json({ error: "Chapter not found." });
     res.json({ ok: true });
   } catch (err) {
     console.error("DELETE /api/chapters/:id:", err);
@@ -2932,21 +2999,31 @@ app.post("/api/chapters/:id/admin", requireAuth, requireAdmin, async (req, res) 
     const { userId } = req.body;
     if (!userId) return res.status(400).json({ error: "userId required." });
     const chapterId = Number(req.params.id);
-    const { rows: chosen } = await db.query("SELECT limited FROM users WHERE id = $1", [Number(userId)]);
-    if (chosen[0]?.limited)
+    const { rows: chosen } = await db.query("SELECT role, limited FROM users WHERE id = $1", [Number(userId)]);
+    if (!chosen[0]) return res.status(404).json({ error: "User not found." });
+    if (chosen[0].role === "new_user") return res.status(400).json({ error: "Approve this user's account first." });
+    if (chosen[0].limited)
       return res.status(400).json({ error: "This member is semi-approved. Make them a full member first." });
-    // Demote any existing admin in this chapter
-    await db.query(
-      "UPDATE chapter_memberships SET role = 'member' WHERE chapter_id = $1 AND role = 'admin'",
+    const client = await pool.connect();
+    try {
+    await client.query("BEGIN");
+    // Any existing admin of this chapter becomes an ordinary member of it, and of the site
+    const { rows: before } = await client.query(
+      "UPDATE chapter_memberships SET role = 'member' WHERE chapter_id = $1 AND role = 'admin' RETURNING user_id",
       [chapterId]
     );
-    // Upsert the new admin as approved member with admin role
-    await db.query(`
+    await client.query("UPDATE users SET role = 'user' WHERE role = 'admin' AND id = ANY($1)", [before.map(r => r.user_id)]);
+    // Upsert the new admin as approved member with admin role; chapter admins are site admins too
+    await client.query("UPDATE users SET role = 'admin' WHERE role = 'user' AND id = $1", [Number(userId)]);
+    await client.query(`
       INSERT INTO chapter_memberships (chapter_id, user_id, role, status, resolved_at)
       VALUES ($1, $2, 'admin', 'approved', $3)
       ON CONFLICT (user_id) DO UPDATE SET chapter_id = $1, role = 'admin', status = 'approved', resolved_at = $3
     `, [chapterId, userId, Date.now()]);
-    await db.query("DELETE FROM chapter_proposals WHERE user_id = $1", [userId]); // they have a chapter now
+    await client.query("DELETE FROM chapter_proposals WHERE user_id = $1", [userId]); // they have a chapter now
+    await client.query("COMMIT");
+    } catch (err) { await client.query("ROLLBACK").catch(() => {}); throw err; }
+    finally { client.release(); }
     // Notify the new admin
     sendPushToUser(Number(userId), {
       title: "Chapter Admin",
@@ -3158,6 +3235,7 @@ app.patch("/api/chapter-proposals/:userId", requireAuth, requireArchAdmin, async
             WHERE chapter_memberships.status = 'rejected'
         `, [rows[0].id, userId, Date.now()]);
         if (!placed) { await client.query("ROLLBACK"); return res.status(400).json({ error: "This brother already belongs to a chapter." }); }
+        await client.query("UPDATE users SET role = 'admin' WHERE role = 'user' AND id = $1", [userId]); // chapter admins are site admins too
         await client.query("COMMIT");
       } catch (err) { await client.query("ROLLBACK").catch(() => {}); throw err; }
       finally { client.release(); }
@@ -3246,6 +3324,8 @@ app.delete("/api/chapters/:id/members/:userId", requireAuth, async (req, res) =>
     const isArchAdmin = roleRows[0]?.role === "arch_admin";
     const isAdmin = isArchAdmin || await isChapterAdmin(req.userId, chapterId);
     if (!isAdmin) return res.status(403).json({ error: "Forbidden." });
+    if (await isChapterAdmin(targetUserId, chapterId))
+      return res.status(400).json({ error: "The chapter's admin cannot be removed. The arch-admin must give it another admin first." });
     await db.query(
       "DELETE FROM chapter_memberships WHERE chapter_id = $1 AND user_id = $2",
       [chapterId, targetUserId]

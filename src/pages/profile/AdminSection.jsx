@@ -4,7 +4,7 @@ import { api } from "../../lib/api";
 import { AvatarInitials } from "../../components/Avatar";
 
 // ─── ADMIN SECTION ────────────────────────────────────────────────────────────
-export function AdminSection({ currentUser, cardStyle, sectionTitle, onLogs }) {
+export function AdminSection({ currentUser, cardStyle, sectionTitle, onLogs, chapterName }) {
   const [users, setUsers]     = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError]     = useState("");
@@ -30,18 +30,11 @@ export function AdminSection({ currentUser, cardStyle, sectionTitle, onLogs }) {
     } catch (err) { setConfirm(c => c && { ...c, busy: false, error: err.message }); }
   };
 
-  const handleSetRole = async (userId, role) => {
-    try {
-      const { user: updated } = await api.adminSetRole(userId, role);
-      setUsers(prev => prev.map(u => u.id === updated.id ? updated : u));
-    } catch (err) { setError(err.message); }
-  };
-
   const handleApprove = async (userId, semi) => {
     setError("");
     try {
       const { user: updated } = await api.adminApproveUser(userId, semi);
-      setUsers(prev => prev.map(u => u.id === updated.id ? updated : u));
+      setUsers(prev => prev.map(u => u.id === updated.id ? { ...u, ...updated } : u));
     } catch (err) { setError(err.message); }
   };
 
@@ -90,6 +83,9 @@ export function AdminSection({ currentUser, cardStyle, sectionTitle, onLogs }) {
             {isMe && <span style={{fontSize:9,color:"var(--muted)",fontFamily:"'Orbitron',sans-serif",letterSpacing:1}}>YOU</span>}
           </div>
           <div style={{color:"var(--muted)",fontSize:11,marginTop:1}}>{u.email}</div>
+          {u.role === "new_user" && <div style={{color:"#ff8800",fontSize:11,marginTop:2}}>
+            {u.nearChapter ? `Nearest: ${u.nearChapter}` : u.nearAnswered ? "No chapter near" : "Nearest chapter not chosen yet"}
+          </div>}
         </div>
         <div style={{display:"flex", alignItems:"center", gap:8, flexWrap:"wrap", flexShrink:0, maxWidth:"100%"}}>
           <div style={{fontSize:9,fontWeight:700,letterSpacing:1.5,padding:"3px 8px",whiteSpace:"nowrap",
@@ -117,14 +113,6 @@ export function AdminSection({ currentUser, cardStyle, sectionTitle, onLogs }) {
                 background:"rgba(255,136,0,0.1)",border:"1px solid rgba(255,136,0,0.4)",
                 color:"#ff8800",fontFamily:"'Orbitron',sans-serif",letterSpacing:1}}>
               MAKE FULL
-            </button>
-          )}
-          {isArchAdmin && u.role !== "arch_admin" && u.role !== "new_user" && !u.semi && !isMe && (
-            <button onClick={() => handleSetRole(u.id, u.role === "admin" ? "user" : "admin")}
-              style={{fontSize:9,padding:"3px 8px",cursor:"pointer",borderRadius:6,whiteSpace:"nowrap",
-                background:"rgba(136,255,0,0.06)",border:"1px solid rgba(136,255,0,0.2)",
-                color:"var(--accent)",fontFamily:"'Orbitron',sans-serif",letterSpacing:1}}>
-              {u.role === "admin" ? "DEMOTE" : "MAKE ADMIN"}
             </button>
           )}
           {isArchAdmin && !isMe && (
@@ -161,6 +149,9 @@ export function AdminSection({ currentUser, cardStyle, sectionTitle, onLogs }) {
           <span style={{color:"#ff8800"}}> · {users.filter(u => u.role === "new_user").length} PENDING APPROVAL</span>
         )}
       </div>
+      {chapterName && <div style={{color:"var(--muted)",fontSize:12,lineHeight:1.5,margin:"-6px 0 12px"}}>
+        Members of {chapterName}, and people who picked it as their nearest chapter.
+      </div>}
       {loading ? (
         <div style={{color:"var(--muted)",fontSize:12,textAlign:"center",padding:20,
           fontFamily:"'Orbitron',sans-serif",letterSpacing:2}}>LOADING…</div>

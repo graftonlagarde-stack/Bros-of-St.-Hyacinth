@@ -7,6 +7,7 @@ import { formatDuration, normDate } from "../../lib/format";
 import { BodyWeightPanel, BodyWeightQuickEntry } from "./bodyWeight";
 import { BodyFatPanel } from "./BodyFatPanel";
 import { SetHistory } from "./SetHistory";
+import { NearChapter } from "../../components/NearChapter";
 import PageTitle from "../../components/PageTitle";
 
 // ─── WORKOUT PAGE ─────────────────────────────────────────────────────────────
@@ -280,6 +281,7 @@ export function WorkoutPage({ username, isNewUser }) {
             An admin needs to approve your account before you can access the rest of the site.
             You can still log your workouts here in the meantime.
           </div>
+          <NearChapter />
         </div>
       )}
 
