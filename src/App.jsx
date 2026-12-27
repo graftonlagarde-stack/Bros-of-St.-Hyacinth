@@ -1,4 +1,4 @@
-import { swipeLearned } from "./pages/bible/swipeHint";
+import { swipeLearned } from "./lib/swipePeek";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useIsMobile } from "./lib/hooks";
 import { usePushNotifications } from "./lib/push";
@@ -232,6 +232,7 @@ export default function App() {
                 swipeLearned();
                 setReading({ top: e.currentTarget.querySelector(".main").scrollTop });
               } else if (isSplitPage && mobileScreen === "global") {
+                swipeLearned();
                 setMobileScreen("chapter");
               }
             } else {
@@ -240,6 +241,7 @@ export default function App() {
                 swipeLearned();
                 window.dispatchEvent(new Event("bible-books"));
               } else if (isSplitPage && mobileScreen === "chapter") {
+                swipeLearned();
                 setMobileScreen("global");
               } else if (!navExpanded) {
                 setNavExpanded(true);
@@ -289,8 +291,8 @@ export default function App() {
         </div>
         <div ref={mainRef} className={`main${isMobile ? (navExpanded ? " nav-open" : " nav-closed") : ""}${isMobile && page === "boards" ? " chat-active" : ""}${inCall ? " in-call" : ""}`} style={{display:"flex", flexDirection:"column"}}>
           {page === "workout" && <div><WorkoutPage username={username} isNewUser={isNewUser} /></div>}
-          {page === "topcharts" && !isNewUser && <div><TopChartsPage username={username} currentUser={user} mobileScreen={isMobile ? mobileScreen : null} onHasChapter={setHasMobileChapter} onGoToWorkout={goToWorkout} /></div>}
-          {page === "boards" && !isNewUser && <div><BoardPage username={username} currentUser={user} mobileScreen={isMobile ? mobileScreen : null} onHasChapter={setHasMobileChapter} /></div>}
+          {page === "topcharts" && !isNewUser && <div><TopChartsPage username={username} currentUser={user} mobileScreen={isMobile ? mobileScreen : null} onHasChapter={setHasMobileChapter} shown={!navExpanded} onGoToWorkout={goToWorkout} /></div>}
+          {page === "boards" && !isNewUser && <div><BoardPage username={username} currentUser={user} mobileScreen={isMobile ? mobileScreen : null} onHasChapter={setHasMobileChapter} shown={!navExpanded} /></div>}
           {(page === "meet" || inCall) && !isNewUser && (
             <div style={{
               visibility: page === "meet" ? "visible" : "hidden",

@@ -3,7 +3,7 @@ import PageTitle from "../../components/PageTitle";
 import { lazy, Suspense, useEffect, useRef } from "react";
 import { useIsMobile } from "../../lib/hooks";
 import BibleTabs from "./BibleTabs";
-import { mayPeek, peeked } from "./swipeHint";
+import { useSwipePeek } from "../../lib/swipePeek";
 import { canRead, loadBook } from "./readBooks";
 
 const ReadAlong = lazy(() => import("./ReadAlong"));
@@ -33,32 +33,14 @@ export function AudioPage({ currentTrack, setCurrentTrack, isPlaying, setIsPlayi
       top:  isMobile ? page.current.closest(".main").scrollTop : 0,
     });
   }
-  // The peek (see swipeHint.js)
-  const list = useRef(null);
-  useEffect(() => {
-    if (!isMobile || !shown || reading || !mayPeek()) return;
-    const id = setTimeout(() => {
-      if (!mayPeek()) return;
-      peeked();
-      const el = list.current, o = { duration: 1500 }, out = { transform: "translateX(-64px)" };
-      el.classList.add("peeking");
-      const move = el.animate([
-        { transform: "none", easing: "cubic-bezier(.3,0,.1,1)" }, { ...out, offset: .38 },
-        { ...out, offset: .56, easing: "cubic-bezier(.4,0,.2,1)" }, { transform: "none" }], o);
-      move.onfinish = move.oncancel = () => el.classList.remove("peeking");
-      const [books, words] = page.current.querySelectorAll(".bible-pill > div");
-      books.animate([{ width: "18px" }, { width: "12px", offset: .38 }, { width: "12px", offset: .56 }, { width: "18px" }], o);
-      words.animate([{ width: "6px" }, { width: "12px", background: "#88ff00", offset: .38 }, { width: "12px", background: "#88ff00", offset: .56 }, { width: "6px" }], o);
-    }, 900);
-    return () => clearTimeout(id);
-  }, [isMobile, shown, reading]);
+  const peek = useSwipePeek(isMobile && !!shown && !reading);
   const toBooks = () => window.dispatchEvent(new Event("bible-books"));
 
   return (
     <div ref={page} className={"page bible" + (reading ? " bible-reading" : "")} style={{position:"relative"}}>
-      {isMobile && <BibleTabs reading={!!reading} isMobile onBooks={toBooks} onRead={() => openReader()} />}
+      {isMobile && <BibleTabs reading={!!reading} isMobile pill={peek.pill} onBooks={toBooks} onRead={() => openReader()} />}
       {reading && <Suspense fallback={null}><ReadAlong track={currentTrack} from={reading} isPlaying={isPlaying} onClose={() => setReading(null)} tabs={!isMobile && <BibleTabs reading onBooks={toBooks} />} /></Suspense>}
-      <div className="bible-list" ref={list}>
+      <div className="bible-list" ref={peek.track}>
       {isMobile && <div className="card bible-next" aria-hidden="true"><p><sup>1</sup>In the days of one of the judges, when the judges ruled, there came a famine in the land.</p><p><sup>2</sup>He was named Elimelech, and his wife, Noemi: and his two sons.</p><p><sup>3</sup>And Elimelech the husband of Noemi died: and she remained with her sons.</p></div>}
       {!isMobile && <BibleTabs reading={false} onRead={() => openReader()} />}
       <PageTitle text="HOLY" accent="BIBLE" />

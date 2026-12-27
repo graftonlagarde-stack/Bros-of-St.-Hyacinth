@@ -1,3 +1,4 @@
+import { useSwipePeek } from "../../lib/swipePeek";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { PillScrollText } from "../../components/PillScrollText";
 import { useIsMobile, usePolling } from "../../lib/hooks";
@@ -28,7 +29,7 @@ function useChunks() {
 }
 
 // ─── BOARD PAGE ───────────────────────────────────────────────────────────────
-export function BoardPage({ username, currentUser, mobileScreen, onHasChapter }) {
+export function BoardPage({ username, currentUser, mobileScreen, onHasChapter, shown }) {
   const isMobile = useIsMobile();
   // On mobile, chatTab is derived directly from mobileScreen to avoid render-cycle lag.
   // On desktop, it's driven by the internal tab buttons via chatTabInternal.
@@ -292,6 +293,11 @@ export function BoardPage({ username, currentUser, mobileScreen, onHasChapter })
 
   const input = <ChatInput draft={draft} isMobile={isMobile} focusedRef={chatInputFocusedRef} onSend={act.send} />;
 
+  const peek = useSwipePeek(isMobile && !!shown && !!chapterMembership && chatTab === "global", {
+    chapter: true,
+    prepare: () => chapter.load(), // its messages; they still count as unread until it is really opened
+  });
+
   // ── Mobile layout: fixed full-screen flex column ─────────────────────────
   if (isMobile) {
     const showChapter = chatTab === "chapter";
@@ -303,7 +309,7 @@ export function BoardPage({ username, currentUser, mobileScreen, onHasChapter })
         {lightbox}
         <div ref={chatRootRef} className="chat-mobile-root">
           {chapterMembership && (
-            <div className="tab-pill">
+            <div className="tab-pill" ref={peek.pill}>
               {["global","chapter"].map(tab => (
                 <div key={tab} style={{
                   width: chatTab===tab ? 18 : 6,
@@ -317,7 +323,7 @@ export function BoardPage({ username, currentUser, mobileScreen, onHasChapter })
           )}
           {/* Carousel track — slides between global (0%) and chapter (-50%) */}
           <div style={{flex:1, overflow:"hidden", minHeight:0}}>
-            <div style={{
+            <div ref={peek.track} style={{
               display:"flex", height:"100%",
               width: chapterMembership ? "200%" : "100%",
               transform: showChapter && chapterMembership ? "translateX(-50%)" : "translateX(0)",

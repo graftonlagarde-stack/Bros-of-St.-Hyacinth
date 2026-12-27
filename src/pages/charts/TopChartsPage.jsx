@@ -7,10 +7,11 @@ import { EXERCISES, EXERCISE_GROUPS, EXERCISE_LIST, EXERCISE_MAP, isBwExercise }
 import { AvatarInitials, AvatarPhoto } from "../../components/Avatar";
 import { RankCard } from "./RankCard";
 import { formatDuration } from "../../lib/format";
+import { useSwipePeek } from "../../lib/swipePeek";
 import PageTitle from "../../components/PageTitle";
 
 // ─── TOP CHARTS PAGE ──────────────────────────────────────────────────────────
-export function TopChartsPage({ username, currentUser, mobileScreen, onHasChapter, onGoToWorkout }) {
+export function TopChartsPage({ username, currentUser, mobileScreen, onHasChapter, onGoToWorkout, shown }) {
   const [chartEx, setChartEx]           = useState("Bench Press");
   const [chartGroup, setChartGroup]     = useState("Chest");
   const [chartsTabInternal, setChartsTabInternal] = useState("global");
@@ -83,6 +84,7 @@ export function TopChartsPage({ username, currentUser, mobileScreen, onHasChapte
   const medalLabels = ["#1", "#2", "#3"];
 
   const isMobile = useIsMobile();
+  const peek = useSwipePeek(isMobile && !!shown && !!membership && chartsTab === "global", { chapter: true });
 
   return (
     <div className="page" style={{position:"relative"}}>
@@ -103,7 +105,7 @@ export function TopChartsPage({ username, currentUser, mobileScreen, onHasChapte
           </div>
         )}
         {membership && isMobile && (
-          <div className="tab-pill">
+          <div className="tab-pill" ref={peek.pill}>
             {["global","chapter"].map(tab => (
               <div key={tab} style={{
                 width: chartsTab===tab ? 18 : 6, height:6, borderRadius:3, flexShrink:0,
@@ -119,7 +121,7 @@ export function TopChartsPage({ username, currentUser, mobileScreen, onHasChapte
 
       {/* Two-panel carousel — slides between global (0) and chapter (-50%) on mobile */}
       <div style={{overflow: isMobileTC ? "hidden" : "visible"}}>
-        <div style={{
+        <div ref={peek.track} style={{
           display: isMobileTC && membership ? "flex" : "block",
           width:   isMobileTC && membership ? "200%" : "100%",
           transform: isMobileTC && membership && chartsTab === "chapter" ? "translateX(-50%)" : "translateX(0)",
