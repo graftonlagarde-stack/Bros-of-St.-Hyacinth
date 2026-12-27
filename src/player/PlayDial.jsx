@@ -1,7 +1,7 @@
 import { useState } from "react";
 
-// ─── PHONE PLAY BUTTON ────────────────────────────────────────────────────────
-// Two pairs of crescents stand either side of the button. Under a finger they squeeze in;
+// ─── PLAY BUTTON ──────────────────────────────────────────────────────────────
+// Two pairs of crescents stand either side of the button. Pressed, they squeeze in;
 // let go and they spring back, and a ripple runs outward when it plays, inward when it stops.
 const crescent = (r, half, thick) => { // the one on the right, thickest in the middle
   const at = (rad, a) => `${(rad * Math.cos(a)).toFixed(2)} ${(rad * Math.sin(a)).toFixed(2)}`;

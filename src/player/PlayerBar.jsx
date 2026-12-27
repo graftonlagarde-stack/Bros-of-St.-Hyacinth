@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { getPlace, setPlace } from "../pages/bible/places";
 import { linkFor, loadLinks } from "../pages/bible/links";
-import { fmtLong, fmtTime } from "../lib/format";
+import { fmtLong } from "../lib/format";
 import { clock } from "./clock";
 import PlayDial from "./PlayDial";
 import { chaptersOf } from "../pages/bible/readBooks";
@@ -55,11 +55,13 @@ export function PlayerBar({ track, isPlaying, setIsPlaying, tracks, setTrack, na
   clock.time = position;
   clock.seek = moveTo;
 
-  // Phones: where each chapter begins, marked on the line (unless there would be a crowd)
-  const chapters = useMemo(() => (isMobile ? chaptersOf(track) : []), [track, isMobile]);
+  // Where each chapter begins, marked on the line (unless there would be a crowd)
+  const chapters = useMemo(() => chaptersOf(track), [track]);
   const marks = chapters.length <= 31 ? chapters.slice(1).map(x => x.at) : [];
-  const [drag, setDrag] = useState(false);      // a finger is on the line: show where it would land
+  const [drag, setDrag] = useState(false);      // the line is being dragged: show where it would land
   const [toBook, setToBook] = useState(null);   // an arrow is held: the book it leads to
+  const [hover, setHover] = useState(null);     // computers: the mouse is over the line, this far along (%)
+  const titleRef = useRef(null);
   // Loading a recording interrupts a play that was still waiting; that is not a failure to play
   const playFailed = (e) => { if (e?.name !== "AbortError") setIsPlaying(false); };
 
@@ -264,7 +266,7 @@ export function PlayerBar({ track, isPlaying, setIsPlaying, tracks, setTrack, na
     setIsPlaying(true);
   };
 
-  // Phones: the arrows go by chapter; held down, by book
+  // The arrows go by chapter; held down, by book
   const chapterAt = (t) => { let i = 0; while (i + 1 < chapters.length && chapters[i + 1].at <= t + 0.3) i++; return i; };
   const skipChapter = (dir) => {
     const i = chapterAt(position());
@@ -277,7 +279,8 @@ export function PlayerBar({ track, isPlaying, setIsPlaying, tracks, setTrack, na
   const hold = useRef({ id: 0, held: false, done: false });
   const letGo = () => { clearTimeout(hold.current.id); hold.current.held = false; setToBook(null); };
   const arrow = (dir) => ({
-    onPointerDown: () => {
+    onPointerDown: (e) => {
+      if (e.button) return;
       clearTimeout(hold.current.id);
       hold.current = { held: false, done: false, id: setTimeout(() => {
         hold.current.held = true;
@@ -350,23 +353,27 @@ export function PlayerBar({ track, isPlaying, setIsPlaying, tracks, setTrack, na
   const noSrc    = !track?.src;
   const SPEEDS   = [1, 1.25, 1.5, 1.75, 2];
 
+  const isPsalms = track?.title === "Psalms";
+  const toBookTip = toBook && <div className={"ph-tip " + (toBook.dir > 0 ? "right" : "left")}><small>{toBook.dir > 0 ? "NEXT BOOK" : "PREVIOUS BOOK"}</small>{toBook.title}</div>;
+  const tickMarks = duration > 0 && marks.map(m => <s key={m} style={{left:`${m / duration * 100}%`}} />);
+
   if (isMobile) return (
     <div className={`player-bar phone${navExpanded || reading ? "" : " retracted"}${reading ? " with-words" : ""}${drag ? " dragging" : ""}`}>
       <audio ref={audioRef} preload="auto" />
       <div className="ph-name">
         <button className="ctrl-btn" {...arrow(-1)} disabled={noSrc} title="Previous chapter (hold: previous book)">{"⏮\uFE0E"}</button>
-        <div className="track-title"><span>{track?.title ?? "—"}</span>{chapters.length > 1 && <b>{track.title === "Psalms" ? "" : "CH "}{chapters[chapterAt(elapsed)].c}</b>}</div>
+        <div className="track-title"><span>{track?.title ?? "—"}</span>{chapters.length > 1 && <b>{isPsalms ? "" : "CH "}{chapters[chapterAt(elapsed)].c}</b>}</div>
         <button className="ctrl-btn" {...arrow(1)} disabled={noSrc} title="Next chapter (hold: next book)">{"⏭\uFE0E"}</button>
-        {toBook && <div className={"ph-tip " + (toBook.dir > 0 ? "right" : "left")}><small>{toBook.dir > 0 ? "NEXT BOOK" : "PREVIOUS BOOK"}</small>{toBook.title}</div>}
+        {toBookTip}
       </div>
       <div ref={barRef} className="ph-line" onMouseDown={onBarMouseDown}>
         <i style={{width:`${progress}%`}} />
-        {duration > 0 && marks.map(m => <s key={m} style={{left:`${m / duration * 100}%`}} />)}
+        {tickMarks}
         <u className={drag ? "big" : ""} style={{left:`${progress}%`}} />
         {drag && <div className="ph-tip" style={{left:`clamp(66px, ${progress}%, calc(100% - 66px))`}}>
-          {chapters.length > 1 && <small>{track.title === "Psalms" ? "PSALM" : "CHAPTER"} {chapters[chapterAt(elapsed)].c}</small>}{fmtLong(elapsed)}
+          {chapters.length > 1 && <small>{isPsalms ? "PSALM" : "CHAPTER"} {chapters[chapterAt(elapsed)].c}</small>}{fmtLong(elapsed)}
         </div>}
-        {drag && <em style={{left:`clamp(22px, ${progress}%, calc(100% - 22px))`}} />}
+        {drag && <em className="ph-tail" style={{left:`clamp(22px, ${progress}%, calc(100% - 22px))`}} />}
       </div>
       <div className="ph-row">
         <div className="ph-time">{fmtLong(elapsed)}<em>{fmtLong(duration)}</em></div>
@@ -378,13 +385,21 @@ export function PlayerBar({ track, isPlaying, setIsPlaying, tracks, setTrack, na
     </div>
   );
 
+  // The bubble over the line: where the mouse points, or where the drag has got to
+  const over = (e) => { const b = barRef.current.getBoundingClientRect(); setHover(Math.max(0, Math.min(100, (e.clientX - b.left) / b.width * 100))); };
+  const tip = noSrc || !(duration > 0) ? null : drag ? progress : hover;
+  const tipAt = drag ? elapsed : tip / 100 * duration;
+  // The title makes way when the bubble would sit on top of it
+  const underTip = tip != null && barRef.current && titleRef.current
+    && 50 + tip / 100 * barRef.current.offsetWidth - 66 < titleRef.current.offsetWidth;
+
   return (
-    <div className={`player-bar${navExpanded ? "" : " retracted"}`}>
+    <div className={`player-bar desk${navExpanded ? "" : " retracted"}`}>
       <audio ref={audioRef} preload="auto" />
 
       {/* Track info */}
-      <div className="track-info" style={{width:"100%"}}>
-        <div className="track-title">{track?.title ?? "—"}</div>
+      <div className="track-info" style={{width:"100%", opacity: underTip ? 0 : 1}}>
+        <div className="track-title"><div ref={titleRef}><span>{track?.title ?? "—"}</span>{chapters.length > 1 && <b>{isPsalms ? "" : "CH "}{chapters[chapterAt(elapsed)].c}</b>}</div></div>
         <div className="track-artist" style={{color: noSrc ? "var(--danger)" : undefined}}>
           {noSrc ? "No file linked" : track?.artist}
         </div>
@@ -395,11 +410,12 @@ export function PlayerBar({ track, isPlaying, setIsPlaying, tracks, setTrack, na
 
         {/* Progress row */}
         <div className="progress-wrap">
-          <span style={{width:36, flexShrink:0, textAlign:"right"}}>{fmtTime(elapsed)}</span>
+          <span style={{width:42, flexShrink:0, textAlign:"right"}}>{fmtLong(elapsed)}</span>
           <div ref={barRef} className="progress-bar"
-            onMouseDown={onBarMouseDown}
+            onMouseDown={onBarMouseDown} onMouseMove={over} onMouseLeave={() => setHover(null)}
             style={{cursor: noSrc ? "default" : "pointer", userSelect:"none"}}>
             <div className="progress-fill" style={{width:`${progress}%`, transition: scrubbing.current ? "none" : "width 0.25s linear"}} />
+            {tickMarks}
             {!noSrc && (
               <div style={{
                 position:"absolute", top:"50%", left:`${progress}%`,
@@ -409,35 +425,32 @@ export function PlayerBar({ track, isPlaying, setIsPlaying, tracks, setTrack, na
                 pointerEvents:"none",
               }} />
             )}
+            {tip != null && <>
+              <div className="ph-tip" style={{left:`${tip}%`}}>
+                {chapters.length > 1 && <small>{isPsalms ? "PSALM" : "CHAPTER"} {chapters[chapterAt(tipAt)].c}</small>}{fmtLong(tipAt)}
+              </div>
+              <em className="ph-tail" style={{left:`${tip}%`}} />
+            </>}
           </div>
-          <span style={{width:36, flexShrink:0, textAlign:"left"}}>{fmtTime(duration)}</span>
+          <span style={{width:42, flexShrink:0, textAlign:"left"}}>{fmtLong(duration)}</span>
         </div>
 
         {/* Controls — bounded by timestamp widths */}
-        <div style={{display:"flex", alignItems:"center", paddingLeft:44, paddingRight:44}}>
+        <div style={{display:"flex", alignItems:"center", paddingLeft:50, paddingRight:50}}>
           <div className="player-controls" style={{flex:1, justifyContent:"space-between"}}>
-            <button className="ctrl-btn" onClick={() => skipTrack(-1)} disabled={noSrc} title="Previous">{"⏮\uFE0E"}</button>
+            {toBookTip}
+            <button className="ctrl-btn" {...arrow(-1)} disabled={noSrc} title="Previous chapter (hold: previous book)">{"⏮\uFE0E"}</button>
             <button className="ctrl-btn" onClick={() => nudge(-15)} disabled={noSrc} title="−15s"
               style={{fontSize:9, fontFamily:"'Orbitron',sans-serif", letterSpacing:0}}>−15</button>
-            <button className="play-btn" onClick={() => setIsPlaying(!isPlaying)} disabled={noSrc}>
-              {isPlaying
-                ? <svg width="18" height="18" viewBox="0 0 18 18" fill="none" xmlns="http://www.w3.org/2000/svg">
-                    <rect x="3" y="2" width="4" height="14" rx="1.5" fill="#00ff99"/>
-                    <rect x="11" y="2" width="4" height="14" rx="1.5" fill="#00ff99"/>
-                  </svg>
-                : <svg width="18" height="18" viewBox="0 0 18 18" fill="none" xmlns="http://www.w3.org/2000/svg">
-                    <polygon points="4,2 16,9 4,16" fill="#00ff99"/>
-                  </svg>
-              }
-            </button>
+            <PlayDial playing={isPlaying} disabled={noSrc} onPress={() => setIsPlaying(!isPlaying)} />
             <button className="ctrl-btn" onClick={() => nudge(15)} disabled={noSrc} title="+15s"
               style={{fontSize:9, fontFamily:"'Orbitron',sans-serif", letterSpacing:0}}>+15</button>
-            <button className="ctrl-btn" onClick={() => skipTrack(1)} disabled={noSrc} title="Next">{"⏭\uFE0E"}</button>
+            <button className="ctrl-btn" {...arrow(1)} disabled={noSrc} title="Next chapter (hold: next book)">{"⏭\uFE0E"}</button>
           </div>
         </div>
 
         {/* Speed selector — bounded by timestamp widths */}
-        <div style={{display:"flex", alignItems:"center", paddingLeft:44, paddingRight:44, pointerEvents:"all"}}>
+        <div style={{display:"flex", alignItems:"center", paddingLeft:50, paddingRight:50, pointerEvents:"all"}}>
           <div style={{flex:1, display:"flex", justifyContent:"space-between"}}>
             {SPEEDS.map(s => (
               <button key={s} onClick={() => setSpeed(s)} disabled={noSrc}
