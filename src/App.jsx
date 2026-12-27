@@ -1,3 +1,4 @@
+import { swipeLearned } from "./pages/bible/swipeHint";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useIsMobile } from "./lib/hooks";
 import { usePushNotifications } from "./lib/push";
@@ -227,12 +228,18 @@ export default function App() {
               if (navExpanded) {
                 setNavExpanded(false);
                 setMobileScreen("global");
+              } else if (page === "audio" && !isNewUser && !reading) {
+                swipeLearned();
+                setReading({ top: e.currentTarget.querySelector(".main").scrollTop });
               } else if (isSplitPage && mobileScreen === "global") {
                 setMobileScreen("chapter");
               }
             } else {
               // Swipe right
-              if (isSplitPage && mobileScreen === "chapter") {
+              if (page === "audio" && reading) {
+                swipeLearned();
+                window.dispatchEvent(new Event("bible-books"));
+              } else if (isSplitPage && mobileScreen === "chapter") {
                 setMobileScreen("global");
               } else if (!navExpanded) {
                 setNavExpanded(true);
@@ -294,7 +301,7 @@ export default function App() {
               <MeetPage currentUser={user} onCallActive={setInCall} />
             </div>
           )}
-          {page === "audio" && !isNewUser && <AudioPage currentTrack={currentTrack} setCurrentTrack={setCurrentTrack} isPlaying={isPlaying} setIsPlaying={setIsPlaying} reading={reading} setReading={setReading} />}
+          {page === "audio" && !isNewUser && <AudioPage currentTrack={currentTrack} setCurrentTrack={setCurrentTrack} isPlaying={isPlaying} setIsPlaying={setIsPlaying} reading={reading} setReading={setReading} shown={!navExpanded} />}
           {page === "rule" && !isNewUser && <RulePage user={user} />}
           {page === "profile" && <ProfilePage user={user} onDeleted={handleDeleted} onLogout={handleLogout} onAvatarUpdate={handleAvatar} onAliasUpdate={handleAlias} />}
         </div>

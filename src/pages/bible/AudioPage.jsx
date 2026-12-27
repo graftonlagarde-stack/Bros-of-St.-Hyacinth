@@ -1,38 +1,66 @@
 import { PERMANENT_TRACKS } from "./tracks";
 import PageTitle from "../../components/PageTitle";
-import { lazy, Suspense, useEffect } from "react";
+import { lazy, Suspense, useEffect, useRef } from "react";
+import { useIsMobile } from "../../lib/hooks";
+import BibleTabs from "./BibleTabs";
+import { mayPeek, peeked } from "./swipeHint";
 import { canRead, loadBook } from "./readBooks";
 
 const ReadAlong = lazy(() => import("./ReadAlong"));
 
 // ─── AUDIO PAGE ───────────────────────────────────────────────────────────────
-export function AudioPage({ currentTrack, setCurrentTrack, isPlaying, setIsPlaying, reading, setReading }) {
+export function AudioPage({ currentTrack, setCurrentTrack, isPlaying, setIsPlaying, reading, setReading, shown }) {
   const tracks = PERMANENT_TRACKS;
 
-  const play = (track) => {
-    if (currentTrack?.id === track.id) setIsPlaying(!isPlaying);
-    else { setCurrentTrack(track); setIsPlaying(true); }
+  // Pressing a book starts it and opens its words
+  const play = (track, e) => {
+    if (currentTrack?.id !== track.id) setCurrentTrack(track);
+    setIsPlaying(true);
+    openReader(e.currentTarget);
   };
 
-  // Have the words of the chosen book ready before "Read along" is pressed
+  // Have the words of the chosen book ready before the page slides over
   useEffect(() => { if (canRead(currentTrack)) { import("./ReadAlong"); loadBook(currentTrack).catch(() => {}); } }, [currentTrack]);
   // Next or previous led to a book without words yet, or the page is left: back to the list
   useEffect(() => { if (reading && !canRead(currentTrack)) { document.body.classList.remove("reading"); setReading(null); } }, [currentTrack, reading, setReading]);
   useEffect(() => () => setReading(null), [setReading]);
 
-  const openReader = (e) => {
-    e.stopPropagation();
-    const row = e.currentTarget.closest(".track-row"), scroller = row.closest(".main");
+  const page = useRef(null);
+  const isMobile = useIsMobile();
+  function openReader(row) {
     setReading({
-      name: row.querySelector(".track-title").getBoundingClientRect(),
-      card: row.closest(".card").getBoundingClientRect(),
-      top:  window.innerWidth <= 768 ? scroller.scrollTop : 0,
+      name: row?.querySelector(".track-title").getBoundingClientRect(),
+      top:  isMobile ? page.current.closest(".main").scrollTop : 0,
     });
-  };
+  }
+  // The peek (see swipeHint.js)
+  const list = useRef(null);
+  useEffect(() => {
+    if (!isMobile || !shown || reading || !mayPeek()) return;
+    const id = setTimeout(() => {
+      if (!mayPeek()) return;
+      peeked();
+      const el = list.current, o = { duration: 1500 }, out = { transform: "translateX(-64px)" };
+      el.classList.add("peeking");
+      const move = el.animate([
+        { transform: "none", easing: "cubic-bezier(.3,0,.1,1)" }, { ...out, offset: .38 },
+        { ...out, offset: .56, easing: "cubic-bezier(.4,0,.2,1)" }, { transform: "none" }], o);
+      move.onfinish = move.oncancel = () => el.classList.remove("peeking");
+      const [books, words] = page.current.querySelectorAll(".bible-pill > div");
+      books.animate([{ width: "18px" }, { width: "12px", offset: .38 }, { width: "12px", offset: .56 }, { width: "18px" }], o);
+      words.animate([{ width: "6px" }, { width: "12px", background: "#88ff00", offset: .38 }, { width: "12px", background: "#88ff00", offset: .56 }, { width: "6px" }], o);
+    }, 900);
+    return () => clearTimeout(id);
+  }, [isMobile, shown, reading]);
+  const toBooks = () => window.dispatchEvent(new Event("bible-books"));
 
   return (
-    <div className={"page" + (reading ? " bible-reading" : "")} style={{position:"relative"}}>
-      {reading && <Suspense fallback={null}><ReadAlong track={currentTrack} from={reading} isPlaying={isPlaying} onClose={() => setReading(null)} /></Suspense>}
+    <div ref={page} className={"page bible" + (reading ? " bible-reading" : "")} style={{position:"relative"}}>
+      {isMobile && <BibleTabs reading={!!reading} isMobile onBooks={toBooks} onRead={() => openReader()} />}
+      {reading && <Suspense fallback={null}><ReadAlong track={currentTrack} from={reading} isPlaying={isPlaying} onClose={() => setReading(null)} tabs={!isMobile && <BibleTabs reading onBooks={toBooks} />} /></Suspense>}
+      <div className="bible-list" ref={list}>
+      {isMobile && <div className="card bible-next" aria-hidden="true"><p><sup>1</sup>In the days of one of the judges, when the judges ruled, there came a famine in the land.</p><p><sup>2</sup>He was named Elimelech, and his wife, Noemi: and his two sons.</p><p><sup>3</sup>And Elimelech the husband of Noemi died: and she remained with her sons.</p></div>}
+      {!isMobile && <BibleTabs reading={false} onRead={() => openReader()} />}
       <PageTitle text="HOLY" accent="BIBLE" />
       <div className="page-sub">&ldquo;Ignorance of Scripture is ignorance of Christ.&rdquo; &mdash; St. Jerome</div>
 
@@ -47,7 +75,7 @@ export function AudioPage({ currentTrack, setCurrentTrack, isPlaying, setIsPlayi
             return (
               <div key={t.id} className={`track-row ${active ? "playing" : ""}`}
                 style={{display:"flex", alignItems:"center", cursor:"pointer"}}
-                onClick={() => play(t)}>
+                onClick={(e) => play(t, e)}>
                 <div className="track-num" style={{color: active && isPlaying ? "var(--accent)" : "var(--muted)"}}>
                   {active && isPlaying
                     ? <svg width="13" height="13" viewBox="0 0 13 13" style={{display:"block",filter:"drop-shadow(0 0 4px #00ff99)"}}>
@@ -58,12 +86,6 @@ export function AudioPage({ currentTrack, setCurrentTrack, isPlaying, setIsPlayi
                 <div style={{flex:1}}>
                   <div className="track-title" style={{fontSize:14, fontWeight:600}}>{t.title}</div>
                 </div>
-                {active && (canRead(t)
-                  ? <button className="rd-pill rd-open-it" onClick={openReader}>READ ALONG</button>
-                  : <div style={{fontSize:11, color:"var(--accent)", fontWeight:600, marginRight:8}}>
-                      {isPlaying ? "NOW PLAYING" : "PAUSED"}
-                    </div>
-                )}
               </div>
             );
           })}
@@ -81,7 +103,7 @@ export function AudioPage({ currentTrack, setCurrentTrack, isPlaying, setIsPlayi
             return (
               <div key={t.id} className={`track-row ${active ? "playing" : ""}`}
                 style={{display:"flex", alignItems:"center", cursor:"pointer"}}
-                onClick={() => play(t)}>
+                onClick={(e) => play(t, e)}>
                 <div className="track-num" style={{color: active && isPlaying ? "var(--accent)" : "var(--muted)"}}>
                   {active && isPlaying
                     ? <svg width="13" height="13" viewBox="0 0 13 13" style={{display:"block",filter:"drop-shadow(0 0 4px #00ff99)"}}>
@@ -92,12 +114,6 @@ export function AudioPage({ currentTrack, setCurrentTrack, isPlaying, setIsPlayi
                 <div style={{flex:1}}>
                   <div className="track-title" style={{fontSize:14, fontWeight:600}}>{t.title}</div>
                 </div>
-                {active && (canRead(t)
-                  ? <button className="rd-pill rd-open-it" onClick={openReader}>READ ALONG</button>
-                  : <div style={{fontSize:11, color:"var(--accent)", fontWeight:600, marginRight:8}}>
-                      {isPlaying ? "NOW PLAYING" : "PAUSED"}
-                    </div>
-                )}
               </div>
             );
           })}
@@ -123,6 +139,7 @@ export function AudioPage({ currentTrack, setCurrentTrack, isPlaying, setIsPlayi
         </div>
       </div>
 
+      </div>
     </div>
   );
 }

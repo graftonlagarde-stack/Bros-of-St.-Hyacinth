@@ -31,7 +31,7 @@ const Passage = memo(function Passage({ item, state }) {
   );
 });
 
-export default function ReadAlong({ track, from, onClose, isPlaying }) {
+export default function ReadAlong({ track, from, onClose, isPlaying, tabs }) {
   const [items, setItems] = useState(null);
   const [failed, setFailed] = useState(false);
   const [now, setNow]     = useState(-1);
@@ -98,7 +98,7 @@ export default function ReadAlong({ track, from, onClose, isPlaying }) {
     settle();
     if (!placed.current) {        // first sight: verses fade in, starting from the current one
       placed.current = true;
-      if (!calm()) for (const [el] of rects()) {
+      if (!calm() && !mobile) for (const [el] of rects()) {
         const far = Math.abs(+el.dataset.i - now);
         el.animate([{ opacity: 0, transform: "translateY(14px)" }, { opacity: 1, transform: "none" }], { duration: 380, delay: 230 + Math.min(far, 6) * 55, easing: EASE, fill: "backwards" });
       }
@@ -136,6 +136,12 @@ export default function ReadAlong({ track, from, onClose, isPlaying }) {
 
   // Scrolling by hand lets go of the voice until "Back to reading"
   const letGo = () => { if (!awayRef.current) setAway(true); };
+  // (a finger going sideways is on its way back to the books, not looking around)
+  const finger = useRef(null);
+  const fingerMoved = (e) => {
+    const a = finger.current, b = e.touches[0], up = Math.abs(b.clientY - a?.clientY);
+    if (a && up > 8 && up > Math.abs(b.clientX - a.clientX)) letGo();
+  };
 
   // Computers: stands exactly where the page's cards stood
   useLayoutEffect(() => {
@@ -154,15 +160,17 @@ export default function ReadAlong({ track, from, onClose, isPlaying }) {
   useLayoutEffect(() => {
     document.body.classList.add("reading");
     const el = root.current;
-    if (!calm() && from) {
+    if (!calm() && mobile) el.animate([{ transform: "translateX(100%)" }, { transform: "none" }], { duration: 320, easing: "cubic-bezier(0.4,0,0.2,1)" });
+    else if (!calm() && from?.name) {
       const title = head.current.querySelector(".title-face"), t = title.getBoundingClientRect(), k = el.getBoundingClientRect().width / el.offsetWidth || 1;
       const s = from.name.height / t.height;
       title.animate([
         { transform: `translate(${(from.name.left - t.left) / k}px, ${(from.name.top - t.top) / k}px) scale(${s})` },
         { transform: "none" }], { duration: 520, easing: EASE });
       title.style.transformOrigin = "0 0";
-      if (mobile) win.current.animate([{ transform: `translateY(${Math.max(-40, Math.min(from.card.top - win.current.getBoundingClientRect().top, 260))}px)` }, { transform: "none" }], { duration: 520, easing: EASE });
     }
+    else if (!calm() && !mobile) // from the Read tab: the page's title fades out first
+      head.current.querySelector(".title-face").animate([{ opacity: 0 }, { opacity: 1 }], { duration: 260, delay: 240, fill: "backwards" });
     return () => document.body.classList.remove("reading");
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -172,6 +180,7 @@ export default function ReadAlong({ track, from, onClose, isPlaying }) {
     closing.current = true;
     document.body.classList.remove("reading");
     if (calm()) return onClose();
+    if (mobile) { root.current.animate([{ transform: "none" }, { transform: "translateX(100%)" }], { duration: 320, easing: "cubic-bezier(0.4,0,0.2,1)", fill: "forwards" }); setTimeout(onClose, 320); return; }
     const title = head.current.querySelector(".title-face"), t = title.getBoundingClientRect(), k = root.current.getBoundingClientRect().width / root.current.offsetWidth || 1;
     const o = { duration: 380, easing: EASE, fill: "forwards" };
     box.current?.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 200, fill: "forwards" });
@@ -184,6 +193,8 @@ export default function ReadAlong({ track, from, onClose, isPlaying }) {
   };
   useEffect(() => { const esc = (e) => { if (e.key === "Escape") close(); }; window.addEventListener("keydown", esc); return () => window.removeEventListener("keydown", esc); }); // eslint-disable-line react-hooks/exhaustive-deps
 
+  useEffect(() => { window.addEventListener("bible-books", close); return () => window.removeEventListener("bible-books", close); }); // eslint-disable-line react-hooks/exhaustive-deps
+
   const chapters = useMemo(() => (items || []).map((it, i) => ({ ...it, i })).filter(it => it.k === "chapter"), [items]);
   const chapter = items?.[now]?.c || 1;
   const go = (c) => { clock.seek(c.w[0] / 100 - 0.05); setPanel(false); setAway(false); };
@@ -191,8 +202,8 @@ export default function ReadAlong({ track, from, onClose, isPlaying }) {
 
   return (
     <div className="rd" ref={root} style={{ "--rd": SIZES[size], top: from?.top || 0 }}>
-      <div className="rd-head" ref={head}>
-        <button className="rd-pill" onClick={close}>‹ BOOKS</button>
+      <div className={"rd-head" + (track.title.length > 10 ? " long" : "")} ref={head}>
+        {tabs}
         <PageTitle text="" accent={track.title} />
         <div className="rd-tools">
           {chapters.length > 1 && <button className={"rd-pill" + (panel ? " on" : "")} onClick={() => setPanel(!panel)}><span className="rd-long">{track.title === "Psalms" ? "PSALM " : "CHAPTER "}</span><span className="rd-short">{track.title === "Psalms" ? "PS. " : "CH. "}</span>{chapter} <i>▾</i></button>}
@@ -200,7 +211,7 @@ export default function ReadAlong({ track, from, onClose, isPlaying }) {
         </div>
       </div>
       <div className={mobile ? "card rd-win" : "rd-open"} ref={win}>
-        <div className="rd-text" ref={box} onWheel={letGo} onTouchMove={letGo}>
+        <div className="rd-text" ref={box} onWheel={letGo} onTouchStart={(e) => { finger.current = e.touches[0]; }} onTouchMove={fingerMoved}>
           {items?.slice(span[0], span[1]).map((it, n) => { const i = span[0] + n; return <div key={i} data-i={i} className={i === now ? "is-now" : undefined}><Passage item={it} state={i < now ? "was" : i === now ? "now" : "next"} /></div>; })}
         </div>
         {failed && <div className="rd-fail">The words could not be loaded. Check your connection and open this book again.</div>}
