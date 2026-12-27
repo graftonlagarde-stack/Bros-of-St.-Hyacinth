@@ -31,7 +31,7 @@ const Passage = memo(function Passage({ item, state }) {
   );
 });
 
-export default function ReadAlong({ track, from, onClose, isPlaying, tabs }) {
+export default function ReadAlong({ track, from, onClose, onLeave, isPlaying, tabs }) {
   const [items, setItems] = useState(null);
   const [failed, setFailed] = useState(false);
   const [now, setNow]     = useState(-1);
@@ -180,7 +180,7 @@ export default function ReadAlong({ track, from, onClose, isPlaying, tabs }) {
     closing.current = true;
     document.body.classList.remove("reading");
     if (calm()) return onClose();
-    if (mobile) { root.current.animate([{ transform: "none" }, { transform: "translateX(100%)" }], { duration: 320, easing: "cubic-bezier(0.4,0,0.2,1)", fill: "forwards" }); setTimeout(onClose, 320); return; }
+    if (mobile) { onLeave(); root.current.animate([{ transform: "none" }, { transform: "translateX(100%)" }], { duration: 320, easing: "cubic-bezier(0.4,0,0.2,1)", fill: "forwards" }); setTimeout(onClose, 320); return; }
     const title = head.current.querySelector(".title-face"), t = title.getBoundingClientRect(), k = root.current.getBoundingClientRect().width / root.current.offsetWidth || 1;
     const o = { duration: 380, easing: EASE, fill: "forwards" };
     box.current?.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 200, fill: "forwards" });

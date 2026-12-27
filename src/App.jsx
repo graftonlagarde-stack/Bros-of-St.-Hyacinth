@@ -309,7 +309,7 @@ export default function App() {
         </div>
         <Scene figure={page === "meet" && inCall ? null : FIGURES[page] ?? null} isMobile={isMobile} />
       </div>
-      {currentTrack && !isNewUser && <PlayerBar track={currentTrack} isPlaying={isPlaying} setIsPlaying={setIsPlaying} tracks={PERMANENT_TRACKS} setTrack={setCurrentTrack} navExpanded={navExpanded} isMobile={isMobile} reading={!!reading && page === "audio"} />}
+      {currentTrack && !isNewUser && <PlayerBar track={currentTrack} isPlaying={isPlaying} setIsPlaying={setIsPlaying} tracks={PERMANENT_TRACKS} setTrack={setCurrentTrack} navExpanded={navExpanded} isMobile={isMobile} reading={!!reading && !reading.leaving && page === "audio"} />}
     </>
   );
 }

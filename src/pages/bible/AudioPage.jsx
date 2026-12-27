@@ -38,8 +38,8 @@ export function AudioPage({ currentTrack, setCurrentTrack, isPlaying, setIsPlayi
 
   return (
     <div ref={page} className={"page bible" + (reading ? " bible-reading" : "")} style={{position:"relative"}}>
-      {isMobile && <BibleTabs reading={!!reading} isMobile pill={peek.pill} onBooks={toBooks} onRead={() => openReader()} />}
-      {reading && <Suspense fallback={null}><ReadAlong track={currentTrack} from={reading} isPlaying={isPlaying} onClose={() => setReading(null)} tabs={!isMobile && <BibleTabs reading onBooks={toBooks} />} /></Suspense>}
+      {isMobile && <BibleTabs reading={!!reading && !reading.leaving} isMobile pill={peek.pill} onBooks={toBooks} onRead={() => openReader()} />}
+      {reading && <Suspense fallback={null}><ReadAlong track={currentTrack} from={reading} isPlaying={isPlaying} onClose={() => setReading(null)} onLeave={() => setReading(r => r && { ...r, leaving: true })} tabs={!isMobile && <BibleTabs reading onBooks={toBooks} />} /></Suspense>}
       <div className="bible-list" ref={peek.track}>
       {isMobile && <div className="card bible-next" aria-hidden="true"><p><sup>1</sup>In the days of one of the judges, when the judges ruled, there came a famine in the land.</p><p><sup>2</sup>He was named Elimelech, and his wife, Noemi: and his two sons.</p><p><sup>3</sup>And Elimelech the husband of Noemi died: and she remained with her sons.</p></div>}
       {!isMobile && <BibleTabs reading={false} onRead={() => openReader()} />}
