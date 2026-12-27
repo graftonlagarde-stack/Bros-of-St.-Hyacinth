@@ -173,9 +173,9 @@ export default function App() {
   const username  = user.displayName;
   const isNewUser = user.role === "new_user";
 
-  // Pending "new user" accounts don't get the community-facing pages until an
-  // admin/arch-admin approves them (see isNewUser above).
+  // The server says which pages this account has: none of these until an admin approves it
   const GATED_NAV_IDS = ["topcharts", "boards", "meet", "audio", "rule"];
+  const pages = user.pages ?? (isNewUser ? [] : GATED_NAV_IDS);
   const navItems = [
     { id: "workout",   label: "Workout" },
     { id: "topcharts", label: "Top Charts" },
@@ -183,7 +183,7 @@ export default function App() {
     { id: "meet",      label: "Meet" },
     { id: "audio",     label: "Bible" },
     { id: "rule",      label: "Rule" },
-  ].filter(n => !isNewUser || !GATED_NAV_IDS.includes(n.id));
+  ].filter(n => n.id === "workout" || pages.includes(n.id));
 
   return (
     <>
@@ -292,7 +292,7 @@ export default function App() {
         <div ref={mainRef} className={`main${isMobile ? (navExpanded ? " nav-open" : " nav-closed") : ""}${isMobile && page === "boards" ? " chat-active" : ""}${inCall ? " in-call" : ""}`} style={{display:"flex", flexDirection:"column"}}>
           {page === "workout" && <div><WorkoutPage username={username} isNewUser={isNewUser} /></div>}
           {page === "topcharts" && !isNewUser && <div><TopChartsPage username={username} currentUser={user} mobileScreen={isMobile ? mobileScreen : null} onHasChapter={setHasMobileChapter} shown={!navExpanded} onGoToWorkout={goToWorkout} /></div>}
-          {page === "boards" && !isNewUser && <div><BoardPage username={username} currentUser={user} mobileScreen={isMobile ? mobileScreen : null} onHasChapter={setHasMobileChapter} shown={!navExpanded} /></div>}
+          {page === "boards" && pages.includes("boards") && <div><BoardPage username={username} currentUser={user} mobileScreen={isMobile ? mobileScreen : null} onHasChapter={setHasMobileChapter} shown={!navExpanded} /></div>}
           {(page === "meet" || inCall) && !isNewUser && (
             <div style={{
               visibility: page === "meet" ? "visible" : "hidden",
@@ -304,7 +304,7 @@ export default function App() {
             </div>
           )}
           {page === "audio" && !isNewUser && <AudioPage currentTrack={currentTrack} setCurrentTrack={setCurrentTrack} isPlaying={isPlaying} setIsPlaying={setIsPlaying} reading={reading} setReading={setReading} shown={!navExpanded} />}
-          {page === "rule" && !isNewUser && <RulePage user={user} />}
+          {page === "rule" && pages.includes("rule") && <RulePage user={user} />}
           {page === "profile" && <ProfilePage user={user} onDeleted={handleDeleted} onLogout={handleLogout} onAvatarUpdate={handleAvatar} onAliasUpdate={handleAlias} />}
         </div>
         <Scene figure={page === "meet" && inCall ? null : FIGURES[page] ?? null} isMobile={isMobile} />

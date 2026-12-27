@@ -37,14 +37,16 @@ export function AdminSection({ currentUser, cardStyle, sectionTitle, onLogs }) {
     } catch (err) { setError(err.message); }
   };
 
-  const handleApprove = async (userId) => {
+  const handleApprove = async (userId, semi) => {
+    setError("");
     try {
-      const { user: updated } = await api.adminApproveUser(userId);
+      const { user: updated } = await api.adminApproveUser(userId, semi);
       setUsers(prev => prev.map(u => u.id === updated.id ? updated : u));
     } catch (err) { setError(err.message); }
   };
 
-  const roleBadge = (role) => {
+  const roleBadge = (role, semi) => {
+    if (semi)                  return { label: "SEMI",       color: "#cc9955" };
     if (role === "arch_admin") return { label: "ARCH-ADMIN", color: "#ffcc00" };
     if (role === "admin")      return { label: "ADMIN",      color: "#88ff00" };
     if (role === "new_user")   return { label: "NEW USER",   color: "#ff8800" };
@@ -68,7 +70,7 @@ export function AdminSection({ currentUser, cardStyle, sectionTitle, onLogs }) {
   // The name block has a floor width instead of shrinking to 0, so on narrow
   // screens the controls wrap onto their own line instead of overlapping the name.
   const renderUserRow = (u) => {
-    const badge = roleBadge(u.role);
+    const badge = roleBadge(u.role, u.semi);
     const isMe = u.id === currentUser.id;
     return (
       <div key={u.id} style={{
@@ -89,7 +91,7 @@ export function AdminSection({ currentUser, cardStyle, sectionTitle, onLogs }) {
           </div>
           <div style={{color:"var(--muted)",fontSize:11,marginTop:1}}>{u.email}</div>
         </div>
-        <div style={{display:"flex", alignItems:"center", gap:8, flexWrap:"wrap", flexShrink:0}}>
+        <div style={{display:"flex", alignItems:"center", gap:8, flexWrap:"wrap", flexShrink:0, maxWidth:"100%"}}>
           <div style={{fontSize:9,fontWeight:700,letterSpacing:1.5,padding:"3px 8px",whiteSpace:"nowrap",
             border:`1px solid ${badge.color}44`,borderRadius:6,
             color:badge.color,fontFamily:"'Orbitron',sans-serif"}}>{badge.label}</div>
@@ -101,7 +103,23 @@ export function AdminSection({ currentUser, cardStyle, sectionTitle, onLogs }) {
               APPROVE
             </button>
           )}
-          {isArchAdmin && u.role !== "arch_admin" && u.role !== "new_user" && !isMe && (
+          {u.role === "new_user" && (
+            <button onClick={() => handleApprove(u.id, true)}
+              style={{fontSize:9,padding:"3px 8px",cursor:"pointer",borderRadius:6,whiteSpace:"nowrap",
+                background:"rgba(204,153,85,0.06)",border:"1px solid rgba(204,153,85,0.35)",
+                color:"#cc9955",fontFamily:"'Orbitron',sans-serif",letterSpacing:1}}>
+              SEMI-APPROVE
+            </button>
+          )}
+          {u.semi && (
+            <button onClick={() => handleApprove(u.id)}
+              style={{fontSize:9,padding:"3px 8px",cursor:"pointer",borderRadius:6,whiteSpace:"nowrap",
+                background:"rgba(255,136,0,0.1)",border:"1px solid rgba(255,136,0,0.4)",
+                color:"#ff8800",fontFamily:"'Orbitron',sans-serif",letterSpacing:1}}>
+              MAKE FULL
+            </button>
+          )}
+          {isArchAdmin && u.role !== "arch_admin" && u.role !== "new_user" && !u.semi && !isMe && (
             <button onClick={() => handleSetRole(u.id, u.role === "admin" ? "user" : "admin")}
               style={{fontSize:9,padding:"3px 8px",cursor:"pointer",borderRadius:6,whiteSpace:"nowrap",
                 background:"rgba(136,255,0,0.06)",border:"1px solid rgba(136,255,0,0.2)",
@@ -159,6 +177,9 @@ export function AdminSection({ currentUser, cardStyle, sectionTitle, onLogs }) {
                 <div style={{fontFamily:"'Orbitron',sans-serif",fontSize:10,letterSpacing:2,
                   color:"#ff8800",fontWeight:700,marginBottom:8}}>
                   PENDING APPROVAL ({pending.length})
+                </div>
+                <div style={{color:"var(--muted)",fontSize:11,lineHeight:1.5}}>
+                  Semi-Approve gives everything except Chat and the Rule, without saying so.
                 </div>
                 {pending.map(renderUserRow)}
               </div>

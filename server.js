@@ -644,6 +644,8 @@ async function initDb() {
   await db.query(`ALTER TABLE meetings ADD COLUMN IF NOT EXISTS join_count INTEGER NOT NULL DEFAULT 0;`);
   await db.query(`ALTER TABLE meetings ADD COLUMN IF NOT EXISTS active_participants INTEGER NOT NULL DEFAULT 0;`);
   await db.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS avatar_public_id TEXT;`);
+  // A semi-approved member: everything but Chat and the Rule. Only admins are told.
+  await db.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS limited BOOLEAN NOT NULL DEFAULT false;`);
   await db.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS chat_alias_name TEXT;`);
   await db.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS chat_alias_avatar_url TEXT;`);
   await db.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS chat_alias_avatar_public_id TEXT;`);
@@ -922,6 +924,12 @@ const escapeHtml = (str) => String(str).replace(/[&<>"']/g, c =>
   ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
 const displayName = (u) => `${u.first_name} ${u.last_name}`;
+// The pages an account may open besides Workout and its profile
+const pagesFor = (u) =>
+  u.role === "new_user" ? [] :
+  u.limited && u.role === "user" ? ["topcharts", "meet", "audio"] :
+  ["topcharts", "boards", "meet", "audio", "rule"];
+
 const shapeUser = (u) => ({
   id:          Number(u.id),
   firstName:   u.first_name,
@@ -932,7 +940,10 @@ const shapeUser = (u) => ({
   avatarUrl:   u.avatar_url || null,
   chatAliasName:      u.chat_alias_name || null,
   chatAliasAvatarUrl: u.chat_alias_avatar_url || null,
+  pages:              pagesFor(u),
 });
+// As admins see an account. The "semi" mark must never be sent to anyone else.
+const shapeUserForAdmin = (u) => ({ ...shapeUser(u), semi: u.role === "user" && u.limited });
 
 // Middleware: refuse accounts still waiting for approval. Placed before any file
 // upload handler, so a refused upload is never read into memory.
@@ -958,6 +969,19 @@ const requireAdmin = async (req, res, next) => {
     req.userRole = user.role;
     next();
   } catch (err) {
+    return res.status(500).json({ error: "Server error." });
+  }
+};
+
+// Middleware: keeps semi-approved members out of Chat and the Rule, in the same plain
+// words as any other refusal, so that nothing says why
+const requireAllPages = async (req, res, next) => {
+  try {
+    const { rows } = await db.query("SELECT role, limited FROM users WHERE id = $1", [req.userId]);
+    if (rows[0]?.limited && rows[0].role === "user") return res.status(403).json({ error: "Forbidden." });
+    next();
+  } catch (err) {
+    console.error("requireAllPages:", err.message);
     return res.status(500).json({ error: "Server error." });
   }
 };
@@ -1975,7 +1999,7 @@ app.get("/api/profile/chat-alias", requireAuth, async (req, res) => {
 });
 
 // PUT /api/profile/chat-alias — set or clear alias name
-app.put("/api/profile/chat-alias", requireAuth, requireMember, async (req, res) => {
+app.put("/api/profile/chat-alias", requireAuth, requireMember, requireAllPages, async (req, res) => {
   try {
     const name = req.body.name?.trim() || null;
     await db.query(
@@ -1990,7 +2014,7 @@ app.put("/api/profile/chat-alias", requireAuth, requireMember, async (req, res) 
 });
 
 // POST /api/profile/chat-alias/avatar — upload chat alias photo
-app.post("/api/profile/chat-alias/avatar", requireAuth, requireMember, avatarUpload.single("file"), async (req, res) => {
+app.post("/api/profile/chat-alias/avatar", requireAuth, requireMember, requireAllPages, avatarUpload.single("file"), async (req, res) => {
   try {
     if (!req.file) return res.status(400).json({ error: "No file provided." });
     const { rows } = await db.query("SELECT chat_alias_avatar_public_id FROM users WHERE id = $1", [req.userId]);
@@ -2035,7 +2059,7 @@ app.delete("/api/profile/chat-alias/avatar", requireAuth, async (req, res) => {
 
 // ─────────────────────────────────────────────────────────────────────────────
 
-app.post("/api/upload", requireAuth, requireMember, upload.single("file"), async (req, res) => {
+app.post("/api/upload", requireAuth, requireMember, requireAllPages, upload.single("file"), async (req, res) => {
   try {
     if (!req.file) return res.status(400).json({ error: "No file provided." });
 
@@ -2264,7 +2288,7 @@ function findTitle(html) {
 // Strategy:
 //   1. Try oEmbed (YouTube, Vimeo, Twitter/X support it natively — returns title+thumbnail)
 //   2. Fall back to scraping Open Graph / Twitter Card meta tags from the HTML
-app.get("/api/link-preview", requireAuth, requireMember, async (req, res) => {
+app.get("/api/link-preview", requireAuth, requireMember, requireAllPages, async (req, res) => {
   const { url } = req.query;
   if (!url) return res.status(400).json({ error: "url is required" });
   let parsed;
@@ -2430,7 +2454,7 @@ app.post("/api/badge/clear", requireAuth, async (req, res) => {
 // BOARD ROUTES
 // ═════════════════════════════════════════════════════════════════════════════
 
-app.get("/api/board/messages", requireAuth, async (req, res) => {
+app.get("/api/board/messages", requireAuth, requireAllPages, async (req, res) => {
   try {
     const { rows: meRows } = await db.query("SELECT role FROM users WHERE id = $1", [req.userId]);
     if (meRows[0]?.role === 'new_user')
@@ -2461,7 +2485,7 @@ app.get("/api/board/messages", requireAuth, async (req, res) => {
   }
 });
 
-app.get("/api/board/messages/state", requireAuth, async (req, res) => {
+app.get("/api/board/messages/state", requireAuth, requireAllPages, async (req, res) => {
   try {
     const { rows: meRows } = await db.query("SELECT role FROM users WHERE id = $1", [req.userId]);
     if (!meRows[0] || meRows[0].role === 'new_user')
@@ -2474,7 +2498,7 @@ app.get("/api/board/messages/state", requireAuth, async (req, res) => {
   }
 });
 
-app.post("/api/board/messages", requireAuth, async (req, res) => {
+app.post("/api/board/messages", requireAuth, requireAllPages, async (req, res) => {
   try {
     const { rows: userRows } = await db.query("SELECT * FROM users WHERE id = $1", [req.userId]);
     const user = userRows[0];
@@ -2519,7 +2543,7 @@ app.post("/api/board/messages", requireAuth, async (req, res) => {
     const newMsg = shapeMessage(msgRows[0], {}, req.userRole === "arch_admin");
     // Push notification — notify all OTHER users that a new message arrived
     const { rows: allUsers } = await db.query(
-      "SELECT DISTINCT ps.user_id FROM push_subscriptions ps JOIN users u ON u.id = ps.user_id WHERE ps.user_id != $1 AND u.role != 'new_user'",
+      "SELECT DISTINCT ps.user_id FROM push_subscriptions ps JOIN users u ON u.id = ps.user_id WHERE ps.user_id != $1 AND u.role != 'new_user' AND NOT u.limited",
       [req.userId]
     );
     const senderName = user.chat_alias_name || displayName(user); // the name shown in global chat
@@ -2544,7 +2568,7 @@ app.post("/api/board/messages", requireAuth, async (req, res) => {
 });
 
 // DELETE /api/board/messages/:id — arch_admin always; chapter admin for chapter messages
-app.delete("/api/board/messages/:id", requireAuth, async (req, res) => {
+app.delete("/api/board/messages/:id", requireAuth, requireAllPages, async (req, res) => {
   try {
     const { rows: userRows } = await db.query("SELECT role FROM users WHERE id = $1", [req.userId]);
     const role = userRows[0]?.role;
@@ -2577,7 +2601,7 @@ const isEmoji = (v) => typeof v === "string" && v.length <= 40 &&
   /^[\p{Emoji}\p{Emoji_Component}]+$/u.test(v) &&
   /[\p{Extended_Pictographic}\p{Regional_Indicator}\u20E3]/u.test(v);
 
-app.post("/api/board/reactions", requireAuth, requireMember, async (req, res) => {
+app.post("/api/board/reactions", requireAuth, requireMember, requireAllPages, async (req, res) => {
   try {
     const { rows: userRows } = await db.query("SELECT * FROM users WHERE id = $1", [req.userId]);
     const user = userRows[0];
@@ -2666,7 +2690,7 @@ app.get("/api/users", requireAuth, requireMember, async (req, res) => {
 app.get("/api/admin/users", requireAuth, requireAdmin, async (req, res) => {
   try {
     const { rows } = await db.query("SELECT * FROM users ORDER BY created_at ASC");
-    return res.json(rows.map(shapeUser));
+    return res.json(rows.map(shapeUserForAdmin));
   } catch (err) {
     console.error("adminGetUsers:", err);
     return res.status(500).json({ error: "Server error." });
@@ -2717,33 +2741,38 @@ app.post("/api/admin/users/:id/role", requireAuth, async (req, res) => {
     if (!target) return res.status(404).json({ error: "User not found." });
     if (target.role === 'arch_admin')
       return res.status(403).json({ error: "Cannot change the arch-admin's role." });
+    if (target.limited && role === 'admin')
+      return res.status(400).json({ error: "This member is semi-approved. Make them a full member first." });
 
     const { rows: updated } = await db.query(
       "UPDATE users SET role = $1 WHERE id = $2 RETURNING *",
       [role, req.params.id]
     );
-    return res.json({ user: shapeUser(updated[0]) });
+    return res.json({ user: shapeUserForAdmin(updated[0]) });
   } catch (err) {
     console.error("adminSetRole:", err);
     return res.status(500).json({ error: "Server error." });
   }
 });
 
-// POST /api/admin/users/:id/approve — grant a pending new user full access.
+// POST /api/admin/users/:id/approve — grant a pending new user full access, or with
+// { semi: true } everything but Chat and the Rule. A semi-approved member can be given
+// full access here at any time later.
 // Unlike role changes, both admin and arch_admin may approve.
 app.post("/api/admin/users/:id/approve", requireAuth, requireAdmin, async (req, res) => {
   try {
     const { rows } = await db.query("SELECT * FROM users WHERE id = $1", [req.params.id]);
     const target = rows[0];
     if (!target) return res.status(404).json({ error: "User not found." });
-    if (target.role !== 'new_user')
-      return res.status(400).json({ error: "User is not pending approval." });
-
+    const semi = req.body.semi === true;
+    if (semi && (await db.query("SELECT 1 FROM chapter_memberships WHERE user_id = $1 AND role = 'admin'", [target.id])).rowCount)
+      return res.status(400).json({ error: "This user is a chapter admin, so they need full approval." });
     const { rows: updated } = await db.query(
-      "UPDATE users SET role = 'user' WHERE id = $1 RETURNING *",
-      [req.params.id]
+      "UPDATE users SET role = 'user', limited = $2 WHERE id = $1 AND (role = 'new_user' OR (role = 'user' AND limited AND NOT $2)) RETURNING *",
+      [target.id, semi]
     );
-    return res.json({ user: shapeUser(updated[0]) });
+    if (!updated[0]) return res.status(400).json({ error: "User is not pending approval." });
+    return res.json({ user: shapeUserForAdmin(updated[0]) });
   } catch (err) {
     console.error("adminApproveUser:", err);
     return res.status(500).json({ error: "Server error." });
@@ -2757,7 +2786,7 @@ app.post("/api/admin/users/:id/approve", requireAuth, requireAdmin, async (req, 
 // ═════════════════════════════════════════════════════════════════════════════
 
 // GET /api/rule — returns all section content
-app.get("/api/rule", requireAuth, async (req, res) => {
+app.get("/api/rule", requireAuth, requireAllPages, async (req, res) => {
   try {
     const { rows: meRows } = await db.query("SELECT role FROM users WHERE id = $1", [req.userId]);
     if (meRows[0]?.role === 'new_user')
@@ -2903,6 +2932,9 @@ app.post("/api/chapters/:id/admin", requireAuth, requireAdmin, async (req, res) 
     const { userId } = req.body;
     if (!userId) return res.status(400).json({ error: "userId required." });
     const chapterId = Number(req.params.id);
+    const { rows: chosen } = await db.query("SELECT limited FROM users WHERE id = $1", [Number(userId)]);
+    if (chosen[0]?.limited)
+      return res.status(400).json({ error: "This member is semi-approved. Make them a full member first." });
     // Demote any existing admin in this chapter
     await db.query(
       "UPDATE chapter_memberships SET role = 'member' WHERE chapter_id = $1 AND role = 'admin'",
@@ -3039,7 +3071,7 @@ app.get("/api/chapter-proposals/mine", requireAuth, async (req, res) => {
 });
 
 // POST /api/chapter-proposals — ask to start a chapter
-app.post("/api/chapter-proposals", requireAuth, requireMember, async (req, res) => {
+app.post("/api/chapter-proposals", requireAuth, requireMember, requireAllPages, async (req, res) => {
   try {
     const membership = await getUserMembership(req.userId);
     if (membership && membership.status !== "rejected")
@@ -3341,7 +3373,7 @@ app.get("/api/chapters/:id/stats", requireAuth, async (req, res) => {
 });
 
 // GET /api/chapters/:id/messages — chapter-scoped chat messages
-app.get("/api/chapters/:id/messages", requireAuth, async (req, res) => {
+app.get("/api/chapters/:id/messages", requireAuth, requireAllPages, async (req, res) => {
   try {
     const chapterId = Number(req.params.id);
     // Must be approved member or arch-admin
@@ -3377,7 +3409,7 @@ app.get("/api/chapters/:id/messages", requireAuth, async (req, res) => {
 });
 
 // GET /api/chapters/:id/messages/state — which of these messages still exist, and their reactions
-app.get("/api/chapters/:id/messages/state", requireAuth, async (req, res) => {
+app.get("/api/chapters/:id/messages/state", requireAuth, requireAllPages, async (req, res) => {
   try {
     const chapterId = Number(req.params.id);
     if (!Number.isInteger(chapterId)) return res.status(400).json({ error: "Bad chapter." });
@@ -3398,7 +3430,7 @@ app.get("/api/chapters/:id/messages/state", requireAuth, async (req, res) => {
 });
 
 // POST /api/chapters/:id/messages — post to chapter chat
-app.post("/api/chapters/:id/messages", requireAuth, async (req, res) => {
+app.post("/api/chapters/:id/messages", requireAuth, requireAllPages, async (req, res) => {
   try {
     const chapterId = Number(req.params.id);
     // Must be approved member or arch-admin
@@ -3437,7 +3469,7 @@ app.post("/api/chapters/:id/messages", requireAuth, async (req, res) => {
     const newMsg = shapeMessage(rows[0], {});
     // Notify chapter members
     const { rows: members } = await db.query(
-      "SELECT user_id FROM chapter_memberships WHERE chapter_id = $1 AND status = 'approved' AND user_id != $2",
+      "SELECT cm.user_id FROM chapter_memberships cm JOIN users u ON u.id = cm.user_id WHERE cm.chapter_id = $1 AND cm.status = 'approved' AND cm.user_id != $2 AND NOT u.limited",
       [chapterId, req.userId]
     );
     for (const m of members) {

@@ -14,6 +14,7 @@ export function ProfilePage({ user, onDeleted, onLogout, onAvatarUpdate, onAlias
   const isArchAdmin = user.role === "arch_admin";
   const isAdmin = user.role === "arch_admin" || user.role === "admin";
   const isNewUser = user.role === "new_user";
+  const hasChat = !isNewUser && (user.pages ?? ["boards"]).includes("boards");
   const [logsOf, setLogsOf] = useState(null); // the brother whose sets an admin is correcting
 
   // Account section state
@@ -242,7 +243,7 @@ export function ProfilePage({ user, onDeleted, onLogout, onAvatarUpdate, onAlias
 
         {/* Chat Alias Section — hidden for pending accounts; it only affects
             the global chat, which they can't access until approved */}
-        {!isNewUser && <ChatAliasSection user={user} onUpdate={onAliasUpdate || (() => {})} />}
+        {hasChat && <ChatAliasSection user={user} onUpdate={onAliasUpdate || (() => {})} />}
         {[
           ["First Name",   user.firstName],
           ["Last Name",    user.lastName],
@@ -335,7 +336,7 @@ export function ProfilePage({ user, onDeleted, onLogout, onAvatarUpdate, onAlias
                 </button>
               </div>
             ))}
-            {!isArchAdmin && <StartChapter proposal={proposal} onChanged={loadProposals} />}
+            {!isArchAdmin && hasChat && <StartChapter proposal={proposal} onChanged={loadProposals} />}
           </div>
         ) : membership.status === "pending" ? (
           /* Pending */
@@ -368,7 +369,7 @@ export function ProfilePage({ user, onDeleted, onLogout, onAvatarUpdate, onAlias
                 </button>
               </div>
             ))}
-            {!isArchAdmin && <StartChapter proposal={proposal} onChanged={loadProposals} />}
+            {!isArchAdmin && hasChat && <StartChapter proposal={proposal} onChanged={loadProposals} />}
           </div>
         ) : (
           /* Approved member */
@@ -500,7 +501,7 @@ export function ProfilePage({ user, onDeleted, onLogout, onAvatarUpdate, onAlias
                         EDIT
                       </button>
                       <button className="btn btn-primary" style={{fontSize:10,padding:"5px 10px"}}
-                        onClick={()=>setAdminPickChap(adminPickChap===c.id?null:c.id)}>
+                        onClick={()=>{ setAdminPickChap(adminPickChap===c.id?null:c.id); api.getAdminUsers().then(setAllUsers).catch(() => {}); }}>
                         ASSIGN ADMIN
                       </button>
                       <button className="btn" style={{fontSize:10,padding:"5px 10px",color:"#ff4455",
@@ -539,7 +540,7 @@ export function ProfilePage({ user, onDeleted, onLogout, onAvatarUpdate, onAlias
                         style={{flex:1,padding:"8px 10px",background:"var(--surface)",border:"1px solid var(--border)",
                           color:"var(--text)",borderRadius:8,fontSize:13}}>
                         <option value="">Select a user…</option>
-                        {[...allUsers].sort((a,b)=>{
+                        {allUsers.filter(u => !u.semi).sort((a,b)=>{
                           const la=(a.lastName||a.displayName||"").toLowerCase();
                           const lb=(b.lastName||b.displayName||"").toLowerCase();
                           return la<lb?-1:la>lb?1:0;

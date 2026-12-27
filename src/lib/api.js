@@ -112,7 +112,7 @@ export const api = {
   getAdminUsers:  ()          => api.get("/api/admin/users"),
   adminDeleteUser:(id)         => api.delete(`/api/admin/users/${id}`),
   adminSetRole:   (id, role)   => api.post(`/api/admin/users/${id}/role`, { role }),
-  adminApproveUser:(id)        => api.post(`/api/admin/users/${id}/approve`, {}),
+  adminApproveUser:(id, semi)  => api.post(`/api/admin/users/${id}/approve`, semi ? { semi: true } : {}),
 
   // Chapters
   getChapters:          ()              => api.get("/api/chapters"),

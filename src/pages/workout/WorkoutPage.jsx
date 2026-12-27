@@ -277,7 +277,7 @@ export function WorkoutPage({ username, isNewUser }) {
             ACCOUNT PENDING APPROVAL
           </div>
           <div style={{ fontSize:12, color:"var(--muted)", lineHeight:1.6 }}>
-            An admin needs to approve your account before you can access Top Charts, Chat, Meet, or the Rule page.
+            An admin needs to approve your account before you can access the rest of the site.
             You can still log your workouts here in the meantime.
           </div>
         </div>
