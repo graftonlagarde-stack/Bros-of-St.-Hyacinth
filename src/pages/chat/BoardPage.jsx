@@ -411,7 +411,7 @@ export function BoardPage({ username, currentUser, mobileScreen, onHasChapter, s
                 {open ? <>
                   {privateHead}
                   <div ref={setPrivateScroller} key={open.id} className="chat-mobile-messages"
-                    style={{ padding: "76px 14px 20px", display: "flex", flexDirection: "column-reverse", willChange: "transform" }}>
+                    style={{ padding: "98px 14px 20px", display: "flex", flexDirection: "column-reverse", willChange: "transform" }}>
                     {privateMessages}
                   </div>
                 </> : <>
@@ -435,10 +435,9 @@ export function BoardPage({ username, currentUser, mobileScreen, onHasChapter, s
   return (
     <>
       {lightbox}
-      <div style={{ display:"flex", flexDirection:"column", height:"calc(100vh / var(--ui, 1))", overflow:"hidden", position:"relative" }}>
+      <div style={{ display:"flex", flexDirection:"column", height:"calc(100vh / var(--ui, 1))", marginBottom:-10 /* the page's own spare 10px made a needless scroll bar */, overflow:"hidden", position:"relative" }}>
         {chapterKnown && (
-          <div style={{display:"flex",justifyContent:"flex-end",paddingRight:"var(--chat-right, 0px)",borderBottom:"1px solid rgba(136,255,0,0.12)",
-            background:"rgba(0,8,4,0.98)",flexShrink:0,zIndex:5}}>
+          <div style={{display:"flex",justifyContent:"flex-end",paddingRight:"var(--chat-right, 0px)",flexShrink:0,zIndex:5}}>
             {["global", ...(chapterMembership ? ["chapter"] : []), "private"].map(tab => (
               <button key={tab} onClick={()=>setChatTab(tab)}
                 style={{padding:"12px 24px",border:"none",background:"none",cursor:"pointer",
@@ -457,7 +456,7 @@ export function BoardPage({ username, currentUser, mobileScreen, onHasChapter, s
             <div className={`pm-open${privateSheet ? " pm-covered" : ""}`}>
               {open ? <>
                 {privateHead}
-                <div ref={setPrivateDesktop} key={open.id} className="chat-fade" style={{ flex:1, overflowY:"scroll", overscrollBehavior:"none", padding:"84px calc(28px + var(--chat-right, 0px)) 130px 28px", display:"flex", flexDirection:"column-reverse", gap:4, willChange:"transform" }}>
+                <div ref={setPrivateDesktop} key={open.id} className="chat-fade" style={{ flex:1, overflowY:"scroll", overscrollBehavior:"none", padding:"104px calc(28px + var(--chat-right, 0px)) 130px 58px", display:"flex", flexDirection:"column-reverse", gap:4, willChange:"transform" }}>
                   {privateMessages}
                 </div>
               </> : !priv.sheet && <div className="pm-hint pm-none">Choose a chat, or start a new one.</div>}

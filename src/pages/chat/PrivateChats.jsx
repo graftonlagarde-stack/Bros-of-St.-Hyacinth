@@ -295,10 +295,10 @@ export function ChatInfo({ chat, me, messages, onBack, onChanged, onGone }) {
         </>}
         <div className="pm-hint">The arch-admin can see that this group exists and who is in it, and is shown messages only when a member reports one.</div>
         <div className="pm-act"><button className="btn" onClick={() => { setDone(""); setView("report"); }}>REPORT A MESSAGE</button></div>
-      </div>
-      <div className="pm-act">
-        <button className="btn pm-red" disabled={busy} onClick={leave}>LEAVE</button>
-        {admin && <button className="btn pm-red" disabled={busy} onClick={removeGroup}>DELETE GROUP</button>}
+        <div className="pm-act pm-last-act">
+          <button className="btn pm-red" disabled={busy} onClick={leave}>LEAVE</button>
+          {admin && <button className="btn pm-red" disabled={busy} onClick={removeGroup}>DELETE GROUP</button>}
+        </div>
       </div>
     </div>
   );

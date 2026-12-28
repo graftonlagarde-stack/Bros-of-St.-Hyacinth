@@ -1413,8 +1413,8 @@
       -webkit-overflow-scrolling: touch;
       overscroll-behavior: contain;
       /* messages fade out before the text bar */
-      -webkit-mask-image: linear-gradient(180deg, #000 calc(100% - 18px), transparent);
-      mask-image: linear-gradient(180deg, #000 calc(100% - 18px), transparent);
+      -webkit-mask-image: linear-gradient(180deg, #000 calc(100% - 28px), transparent);
+      mask-image: linear-gradient(180deg, #000 calc(100% - 28px), transparent);
     }
     .chat-mobile-input {
       flex-shrink: 0; /* no background: the scene shows round the text bar */
@@ -1525,9 +1525,11 @@
     /* Chat: the Global / chapter switch has a strip of its own; messages fade out before it */
     .chat-mobile-root .tab-pill { left: 50%; right: auto; transform: translateX(-50%); }
     .chat-mobile-root .tab-pill ~ div .chat-mobile-messages {
-      -webkit-mask-image: linear-gradient(180deg, transparent 44px, #000 76px, #000 calc(100% - 18px), transparent);
-      mask-image: linear-gradient(180deg, transparent 44px, #000 76px, #000 calc(100% - 18px), transparent);
+      -webkit-mask-image: linear-gradient(180deg, transparent 36px, rgba(0,0,0,.1) 47px, rgba(0,0,0,.5) 60px, rgba(0,0,0,.9) 73px, #000 80px, #000 calc(100% - 28px), transparent);
+      mask-image: linear-gradient(180deg, transparent 36px, rgba(0,0,0,.1) 47px, rgba(0,0,0,.5) 60px, rgba(0,0,0,.9) 73px, #000 80px, #000 calc(100% - 28px), transparent);
     }
+    .chat-mobile-root .tab-pill ~ div .chat-mobile-messages.pm-list { -webkit-mask-image: linear-gradient(180deg, transparent 36px, rgba(0,0,0,.1) 44px, rgba(0,0,0,.5) 53px, rgba(0,0,0,.9) 62px, #000 66px, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(180deg, transparent 36px, rgba(0,0,0,.1) 44px, rgba(0,0,0,.5) 53px, rgba(0,0,0,.9) 62px, #000 66px, #000 calc(100% - 28px), transparent); }
+    .pm-top ~ .chat-mobile-messages { -webkit-mask-image: linear-gradient(180deg, transparent 50px, rgba(0,0,0,.1) 62px, rgba(0,0,0,.5) 76px, rgba(0,0,0,.9) 91px, #000 98px, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(180deg, transparent 50px, rgba(0,0,0,.1) 62px, rgba(0,0,0,.5) 76px, rgba(0,0,0,.9) 91px, #000 98px, #000 calc(100% - 28px), transparent); }
 
     .page-sub { text-wrap: balance; }
     .page > .btn-primary { justify-content: center; }
@@ -1584,7 +1586,7 @@
   .action-btn:hover { color: var(--accent); text-shadow: var(--glow-sm); }
 
   ::-webkit-scrollbar { width: 3px; height: 3px; }
-  ::-webkit-scrollbar-track { background: var(--bg); }
+  ::-webkit-scrollbar-track { background: transparent; }
   ::-webkit-scrollbar-thumb {
     background: linear-gradient(180deg, #aaff44, #88ff00, #88ff00);
     border-radius: 0;
@@ -1779,10 +1781,12 @@
   .ask-buttons .btn.ask-red { color: #ff4455 !important; border-color: rgba(255,68,85,.4) !important; }
 
   /* On a computer the text bar lies over the messages: they fade out before it */
-  .chat-fade { -webkit-mask-image: linear-gradient(0deg, transparent 72px, #000 104px); mask-image: linear-gradient(0deg, transparent 72px, #000 104px); }
+  /* Messages and lists dissolve at every edge, so nothing is sliced off and no dark strip is needed */
+  .chat-fade { -webkit-mask-image: linear-gradient(180deg, transparent 0px, rgba(0,0,0,.1) 14px, rgba(0,0,0,.5) 31px, rgba(0,0,0,.9) 48px, #000 56px, #000 calc(100% - 116px), transparent calc(100% - 72px)); mask-image: linear-gradient(180deg, transparent 0px, rgba(0,0,0,.1) 14px, rgba(0,0,0,.5) 31px, rgba(0,0,0,.9) 48px, #000 56px, #000 calc(100% - 116px), transparent calc(100% - 72px)); }
+  .pm-open .chat-fade { -webkit-mask-image: linear-gradient(180deg, transparent 54px, rgba(0,0,0,.1) 67px, rgba(0,0,0,.5) 82px, rgba(0,0,0,.9) 97px, #000 104px, #000 calc(100% - 116px), transparent calc(100% - 72px)); mask-image: linear-gradient(180deg, transparent 54px, rgba(0,0,0,.1) 67px, rgba(0,0,0,.5) 82px, rgba(0,0,0,.9) 97px, #000 104px, #000 calc(100% - 116px), transparent calc(100% - 72px)); margin-left: -30px; /* room for the glow round the faces */ }
 
   /* ── PRIVATE CHATS ── */
-  .pm-list { padding: 64px 14px 14px; box-sizing: border-box; display: flex; flex-direction: column; gap: 8px; }
+  .pm-list { padding: 64px 14px 28px; box-sizing: border-box; display: flex; flex-direction: column; gap: 8px; }
   .pm-row { display: flex; align-items: center; gap: 12px; width: 100%; box-sizing: border-box; flex-shrink: 0; margin: 0; padding: 10px 14px 10px 10px; text-align: left; font: inherit; color: inherit; border-radius: 18px; border: 1px solid rgba(136,255,0,.16); border-top-color: rgba(160,255,60,.38); background: radial-gradient(ellipse 90% 60% at 50% -20%,rgba(255,255,255,.14),transparent 60%),linear-gradient(160deg,rgba(20,50,8,.62),rgba(2,14,8,.72)); box-shadow: 0 8px 22px rgba(0,0,0,.45); }
   button.pm-row { cursor: pointer; -webkit-tap-highlight-color: transparent; }
   .pm-row.on { border-color: rgba(136,255,0,.6); background: linear-gradient(160deg,rgba(80,150,0,.34),rgba(10,40,8,.7)); }
@@ -1796,7 +1800,7 @@
   .pm-two { position: relative; width: 45px; height: 45px; flex-shrink: 0; } .pm-two > * { position: absolute !important; zoom: .68; } .pm-two > :nth-child(1) { left: 0; top: 0; } .pm-two > :nth-child(2) { right: 0; bottom: 0; }
   .pm-foot { flex-shrink: 0; padding: 10px 14px max(14px, env(safe-area-inset-bottom)); } .pm-foot .btn { width: 100%; justify-content: center; padding: 13px; }
   .pm-top > button { pointer-events: auto; }
-  .pm-top { pointer-events: none; /* its faded edge lies over messages */ position: absolute; top: 0; left: 0; right: 0; z-index: 20; display: flex; align-items: center; gap: 10px; padding: 12px 14px; background: linear-gradient(180deg,rgba(0,8,4,.97) 70%,rgba(0,8,4,0)); }
+  .pm-top { pointer-events: none; /* it lies over messages, which fade out beneath it */ position: absolute; top: 0; left: 0; right: 0; z-index: 20; display: flex; align-items: center; gap: 10px; padding: 12px 14px; }
   .pm-head { display: flex; align-items: center; gap: 10px; flex-shrink: 0; min-height: 45px; }
   .pm-back { width: 36px; height: 36px; border-radius: 50%; border: 1px solid rgba(136,255,0,.35); background: rgba(10,40,8,.7); color: #88ff00; font-size: 20px; line-height: 1; display: flex; align-items: center; justify-content: center; flex-shrink: 0; padding: 0 2px 2px 0; cursor: pointer; }
   .pm-title { font: 700 13px 'Orbitron',sans-serif; letter-spacing: 1px; color: #eaffd8; text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -1809,15 +1813,19 @@
   .pm-tag { flex-shrink: 0; font: 700 8px 'Orbitron',sans-serif; letter-spacing: 1px; color: #88ff00; border: 1px solid rgba(136,255,0,.45); border-radius: 9px; padding: 3px 7px; }
   .pm-act { display: flex; gap: 8px; flex-shrink: 0; } .pm-act.pm-col { flex-direction: column; margin-top: auto; } .pm-act .btn { flex: 1; justify-content: center; font-size: 10px; padding: 12px 6px; } .pm-act.pm-col .btn { flex: none; }
   .btn.pm-red { color: #ff4455 !important; border-color: rgba(255,68,85,.4) !important; }
+  .pm-last-act { margin-top: auto; }
   .pm-hint { flex-shrink: 0; padding: 6px 4px; font-size: 13px; line-height: 1.45; color: rgba(200,240,170,.72); } .pm-error { flex-shrink: 0; padding: 4px; font-size: 13px; color: #ff6060; }
   .pm-note { margin: 12px auto; padding: 5px 14px; max-width: 85%; text-align: center; font-size: 12px; overflow-wrap: anywhere; color: rgba(200,240,170,.72); background: rgba(0,10,5,.55); border: 1px solid rgba(136,255,0,.14); border-radius: 12px; }
-  .pm-scroll { flex: 1; min-height: 0; margin: 0 -14px; padding: 0 14px; overflow-y: auto; /* the margin leaves room for the glow round the faces */ overscroll-behavior: contain; display: flex; flex-direction: column; gap: 8px; }
+  .pm-scroll { flex: 1; min-height: 0; margin: -8px -14px -4px; padding: 22px 14px 34px; scrollbar-width: none; -webkit-mask-image: linear-gradient(180deg, transparent, rgba(0,0,0,.35) 10px, rgba(0,0,0,.85) 21px, #000 28px, #000 calc(100% - var(--fade, 34px)), transparent); mask-image: linear-gradient(180deg, transparent, rgba(0,0,0,.35) 10px, rgba(0,0,0,.85) 21px, #000 28px, #000 calc(100% - var(--fade, 34px)), transparent); overflow-y: auto; /* the margin leaves room for the glow round the faces */ overscroll-behavior: contain; display: flex; flex-direction: column; gap: 8px; }
   .pm-sheet { position: absolute; inset: 0; z-index: 30; box-sizing: border-box; display: flex; flex-direction: column; gap: 8px; padding: 14px 14px max(16px, env(safe-area-inset-bottom)); }
   .pm-covered > :not(.pm-sheet) { visibility: hidden; } /* the chat steps aside, so the scene shows behind the page over it */
+  .pm-sheet .pm-scroll { padding-bottom: 22px; --fade: 24px; } .pm-sheet .pm-scroll:last-child { margin-bottom: -16px; }
   .pm-sheet .pm-hint, .pm-none { text-shadow: 0 0 4px #000, 0 0 8px #000; }
   .pm-shut { box-sizing: border-box; text-align: center; padding: 16px 14px max(16px, env(safe-area-inset-bottom)); } .pm-shut.pm-wide { position: absolute; left: 334px; right: var(--chat-right, 0px); bottom: 0; }
   /* On a computer: the list at the left, the open chat beside it */
   .pm-desk { flex: 1; min-height: 0; position: relative; }
-  .pm-side { position: absolute; top: 0; bottom: 0; left: 0; width: var(--pm-list); box-sizing: border-box; z-index: 6; display: flex; flex-direction: column; gap: 8px; padding: 14px 14px 0 28px; border-right: 1px solid rgba(136,255,0,.14); background: linear-gradient(90deg,transparent,rgba(0,8,4,.6) 80px); } .pm-side > .btn { justify-content: center; padding: 12px; flex-shrink: 0; } .pm-side .pm-scroll { margin-left: -28px; padding: 0 14px 14px 28px; scrollbar-width: none; } .pm-side .pm-scroll::-webkit-scrollbar { display: none; }
+  .pm-side { position: absolute; top: 0; bottom: 0; left: 0; width: var(--pm-list); box-sizing: border-box; z-index: 6; display: flex; flex-direction: column; gap: 8px; padding: 14px 14px 0 28px; } .pm-side > .btn { justify-content: center; padding: 12px; flex-shrink: 0; } .pm-side .pm-scroll { margin: -8px -14px 0 -28px; padding-left: 28px; }
+  .pm-side .pm-scroll, .pm-open .pm-scroll { -webkit-mask-image: linear-gradient(180deg, transparent, rgba(0,0,0,.35) 10px, rgba(0,0,0,.85) 21px, #000 28px, #000 calc(100% - var(--fade, 34px)), transparent), linear-gradient(90deg, transparent, #000 22px); -webkit-mask-composite: source-in; mask-image: linear-gradient(180deg, transparent, rgba(0,0,0,.35) 10px, rgba(0,0,0,.85) 21px, #000 28px, #000 calc(100% - var(--fade, 34px)), transparent), linear-gradient(90deg, transparent, #000 22px); mask-composite: intersect; } .pm-open .pm-scroll { margin-left: -24px; padding-left: 24px; }
+  .pm-scroll::-webkit-scrollbar { display: none; } .pm-side > .btn, .pm-sheet > :not(.pm-scroll) { position: relative; z-index: 1; } /* above the list's faded edge */
   .pm-open { position: absolute; top: 0; bottom: 0; left: var(--pm-list); right: 0; display: flex; flex-direction: column; } .pm-open .pm-top { right: var(--chat-right, 0px); padding: 12px 24px; } .pm-open .pm-sheet { right: var(--chat-right, 0px); padding: 14px 24px 20px; }
-  .pm-none { margin: auto; }
+  .pm-none { margin: 20px auto auto; } /* above the figure, where it can be read */
