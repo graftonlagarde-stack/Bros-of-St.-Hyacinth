@@ -2,6 +2,7 @@ import { swipeLearned } from "./lib/swipePeek";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { AskWindow } from "./components/Ask";
 import { useIsMobile } from "./lib/hooks";
+import { forgetEgg, setEggCall, setEggPlayer } from "./lib/egg";
 import { useLiveCall } from "./lib/useLiveCall";
 import { usePushNotifications } from "./lib/push";
 import { API_BASE, api, store } from "./lib/api";
@@ -61,6 +62,20 @@ export default function App() {
   const [isPlaying, setIsPlaying]       = useState(false);
   const [reading, setReading]           = useState(null);  // read-along: where it was opened from
   const [inCall, setInCall]             = useState(false);
+
+  // The easter egg: never during a call, and the Bible waits while he talks
+  useEffect(() => { setEggCall(inCall); }, [inCall]);
+  const playingNow = useRef(false), wasPlaying = useRef(false);
+  playingNow.current = isPlaying;
+  useEffect(() => {
+    setEggPlayer((up) => {
+      if (up) { wasPlaying.current = playingNow.current; if (wasPlaying.current) setIsPlaying(false); }
+      else if (wasPlaying.current) { wasPlaying.current = false; setIsPlaying(true); }
+    });
+    return () => setEggPlayer(null);
+  }, []);
+  const eggFor = user?.id;
+  useEffect(() => { wasPlaying.current = false; forgetEgg(); }, [eggFor]);
 
   // Push notifications — mobile only, only when logged in
   usePushNotifications(isMobile ? api.getToken() : null);

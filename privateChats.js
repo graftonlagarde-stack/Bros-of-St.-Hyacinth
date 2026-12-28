@@ -28,7 +28,7 @@ const idList = (v) => {
   return ids;
 };
 
-module.exports = function privateChats({ app, db, guards, archOnly, sendPushToUser, isEmoji }) {
+module.exports = function privateChats({ app, db, guards, archOnly, sendPushToUser, isEmoji, quiet }) {
   const init = () => db.query(`
     CREATE TABLE IF NOT EXISTS private_chats (
       id            SERIAL PRIMARY KEY,
@@ -176,8 +176,8 @@ module.exports = function privateChats({ app, db, guards, archOnly, sendPushToUs
         ON x.chat_id = m.chat_id AND x.id > GREATEST(m.read_id, m.from_id) AND x.user_id <> $1
       WHERE m.user_id = $1)
     WHERE user_id = $1 AND type = 'private-chat'`, [userId]);
-  const tell = (userId, title, body, chatId) =>
-    sendPushToUser(userId, { title, body: body.slice(0, 300), tag: `private-${chatId}`, url: "/", notifType: "private-chat" });
+  const tell = (userId, title, body, chatId, hush = false) =>
+    sendPushToUser(userId, { title, body: body.slice(0, 300), tag: `private-${chatId}`, url: "/", notifType: "private-chat", quiet: hush });
   const others = async (q, chatId, me) => (await q(`
     SELECT m.user_id FROM private_members m JOIN users u ON u.id = m.user_id
     WHERE m.chat_id = $1 AND m.user_id <> $2 AND ${FULL}`, [chatId, me])).map(r => r.user_id);
@@ -441,7 +441,8 @@ module.exports = function privateChats({ app, db, guards, archOnly, sendPushToUs
     await q("UPDATE private_members SET hidden = FALSE, read_id = CASE WHEN user_id = $2 THEN $3 ELSE read_id END WHERE chat_id = $1", [chat.id, me, id]);
     const [row] = await q(`${MESSAGE} WHERE x.id = $1`, [id]);
     return () => {
-      for (const u of to) tell(u, chat.pair ? row.name : chat.name, chat.pair ? text : `${row.name}: ${text}`, chat.id);
+      const hush = quiet(me, `private-${chat.id}`, text);
+      for (const u of to) tell(u, chat.pair ? row.name : chat.name, chat.pair ? text : `${row.name}: ${text}`, chat.id, hush);
       return shape(row);
     };
   }), sending);

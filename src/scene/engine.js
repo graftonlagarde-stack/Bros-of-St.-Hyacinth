@@ -8,8 +8,9 @@ import { pageArrived } from "../pages";
 import { makePlatform, reflect } from "./platform";
 import { makeRule } from "./rule";
 import { uiLayout } from "../lib/ui";
-import { crossShift, project, stageSize } from "./layout";
+import { crossShift, project, square, stageSize } from "./layout";
 import { preloadModels } from "./three-kit";
+import { makeShia } from "./shia";
 
 const FRAME_MS = 1000 / 30;
 const FADE_MS = 500;
@@ -39,6 +40,7 @@ const stageMiddle = (name) => (name === "audio" ? 25 + crossShift() * 0.5 : 110)
 
 export function createScene(root) {
   const actors = {};
+  let shia = null; // the easter egg (lib/egg.js), standing in for the current figure
   let isMobile = false, current = null, raf = 0, last = 0, width = window.innerWidth;
 
   const actor = (name) => {
@@ -84,6 +86,7 @@ export function createScene(root) {
       a.seen.right -= Math.floor(Math.min(0, inward, middle));
     }
     a.impl.layout();
+    if (shia?.who === a) shia.layout(s, isMobile);
   };
 
   const tick = (now) => {
@@ -100,12 +103,17 @@ export function createScene(root) {
     last = now - ((now - last) % FRAME_MS);
     for (const k in actors) {
       const a = actors[k];
-      if (a.showing || a.goneAt) a.impl.draw(now);
+      if (shia?.who === a) shia.draw(now); // the figure rests meanwhile
+      else if (a.showing || a.goneAt) a.impl.draw(now);
     }
   };
   const wake = () => { if (!raf) raf = requestAnimationFrame(tick); };
 
+  const sizeOf = (a) => stageSize(isMobile, !!FULL_HEIGHT[a.name]);
+  const sendAway = () => { const s = shia; if (!s) return; shia = null; s.gone(); s.over(); };
+
   const hide = (a) => {
+    if (shia?.who === a) sendAway();
     a.showing = false;
     a.goneAt = performance.now();
     clearTimeout(a.timer);
@@ -120,7 +128,8 @@ export function createScene(root) {
     for (const k in actors) size(actors[k]);
   };
   window.addEventListener("resize", onResize);
-  // The colours split once each time his page opens, and at no other time
+  // The colours split once each time his page opens, when the easter egg takes his place
+  // and when he gets it back, and at no other time
   const split = (a) => { a.el.classList.remove("split"); void a.el.offsetWidth; a.el.classList.add("split"); };
 
   // Once things are quiet, fetch the models and get the other pages' figures ready,
@@ -137,6 +146,29 @@ export function createScene(root) {
   }, 2500);
 
   return {
+    // ── The easter egg ──
+    ready: () => !!actors[current]?.showing,
+    // His film is playing: bring him in, or cut to it if he is here already
+    shia(video, clip, onGone) {
+      const a = actors[current];
+      if (!a?.showing) return false;
+      if (!shia) {
+        shia = makeShia(a.el, video);
+        if (!shia) return false;
+        shia.who = a; split(a);
+      }
+      shia.over = onGone; shia.film(clip, sizeOf(a), isMobile); wake();
+      return true;
+    },
+    shiaLeaves() { shia?.leave(); },
+    shiaGone() { const who = shia?.who; sendAway(); if (who?.showing) split(who); },
+    // Whether a press landed on the figure (or on him)
+    onFigure(x, y) {
+      const a = actors[current]; if (!a?.showing) return false;
+      const m = a.el.getBoundingClientRect(), k = m.width / a.el.offsetWidth, b = square(110, 130, 1.45, sizeOf(a), isMobile, 0.5);
+      const l = (x - m.left) / k - b.left, t = (y - m.top) / k - b.top;
+      return l >= 0 && l <= b.width && t >= 0 && t <= b.height;
+    },
     show(name, mobile) {
       if (mobile !== isMobile) { isMobile = mobile; for (const k in actors) size(actors[k]); }
       if (name === current) return;
@@ -164,6 +196,7 @@ export function createScene(root) {
     },
     destroy() {
       over = true;
+      sendAway();
       clearTimeout(later);
       window.removeEventListener("resize", onResize);
       cancelAnimationFrame(raf);

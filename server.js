@@ -875,6 +875,7 @@ async function initDb() {
     );
   }
   await privateChats.init();
+  await easterEgg.init();
   console.log("✅ Database tables ready.");
 }
 
@@ -2233,6 +2234,7 @@ async function sendPushToUser(userId, payload) {
   try {
     const type = payload.notifType || "global-chat";
     const badge = await incrementUnread(userId, type);
+    if (payload.quiet) return; // counted as unread, without a buzz (easterEgg.js)
     const fullPayload = { ...payload, badge };
 
     const { rows } = await db.query(
@@ -2668,8 +2670,10 @@ app.post("/api/board/messages", requireAuth, requireAllPages, async (req, res) =
     const pushBody = text?.trim()
       ? `${senderName}: ${text.trim().slice(0, 80)}`
       : `${senderName} sent a file`;
+    const quiet = easterEgg.quiet(req.userId, "global", text);
     for (const u of allUsers) {
       sendPushToUser(u.user_id, {
+        quiet,
         title: "Bros of St. Hyacinth",
         body:  pushBody,
         tag:   "bsh-message",
@@ -3616,8 +3620,10 @@ app.post("/api/chapters/:id/messages", requireAuth, requireAllPages, async (req,
       "SELECT cm.user_id FROM chapter_memberships cm JOIN users u ON u.id = cm.user_id WHERE cm.chapter_id = $1 AND cm.status = 'approved' AND cm.user_id != $2 AND NOT u.limited",
       [chapterId, req.userId]
     );
+    const quiet = easterEgg.quiet(req.userId, `chapter-${chapterId}`, text);
     for (const m of members) {
       sendPushToUser(m.user_id, {
+        quiet,
         title: displayName(user),
         body: text?.trim() || "Sent an attachment",
         tag: `chapter-${chapterId}`,
@@ -3634,8 +3640,9 @@ app.post("/api/chapters/:id/messages", requireAuth, requireAllPages, async (req,
 // ═════════════════════════════════════════════════════════════════════════════
 // PRIVATE CHATS (privateChats.js)
 // ═════════════════════════════════════════════════════════════════════════════
+const easterEgg = require("./easterEgg")({ app, db, guards: [requireAuth, requireMember, requireAllPages] });
 const privateChats = require("./privateChats")({
-  app, db, sendPushToUser, isEmoji,
+  app, db, sendPushToUser, isEmoji, quiet: easterEgg.quiet,
   guards: [requireAuth, requireMember, requireAllPages], archOnly: requireArchAdmin,
 });
 

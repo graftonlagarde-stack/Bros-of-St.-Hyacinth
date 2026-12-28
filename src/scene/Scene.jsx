@@ -1,5 +1,6 @@
 import { memo, useEffect, useRef } from "react";
 import { pageArrived } from "../pages";
+import { setStage } from "../lib/egg";
 
 // React's only part in the scene: it says which figure belongs to the current page.
 export const Scene = memo(function Scene({ figure, isMobile }) {
@@ -15,8 +16,9 @@ export const Scene = memo(function Scene({ figure, isMobile }) {
       if (gone) return;
       sceneRef.current = createScene(rootRef.current);
       sceneRef.current.show(...wantRef.current);
+      setStage(sceneRef.current);
     }).catch((e) => console.warn("Scene load:", e));
-    return () => { gone = true; sceneRef.current?.destroy(); sceneRef.current = null; };
+    return () => { gone = true; setStage(null); sceneRef.current?.destroy(); sceneRef.current = null; };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => { sceneRef.current?.show(figure, isMobile); }, [figure, isMobile]);

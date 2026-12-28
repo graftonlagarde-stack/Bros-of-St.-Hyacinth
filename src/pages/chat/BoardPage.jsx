@@ -14,6 +14,7 @@ import { useMessageList } from "./useMessageList";
 import { ChatInfo, NewChat, PrivateHead, PrivateList } from "./PrivateChats";
 import { isPrivateId, privateApi } from "./privateApi";
 import { usePrivateChats } from "./usePrivateChats";
+import { isEgg } from "../../lib/egg";
 
 const GLOBAL_SOURCE = {
   page:  (before) => api.getMessages(null, before),
@@ -289,6 +290,8 @@ export function BoardPage({ username, currentUser, mobileScreen, onHasChapter, s
   const sameDay = (a, b) => new Date(a).toDateString() === new Date(b).toDateString();
   const buildMessageList = (which, msgs, view) => {
     view.list.current = msgs;
+    // On a phone the menu can lie over the page: nothing on it is being looked at then
+    const eggChat = isMobile && !shown ? null : which === "chapter" ? `chapter-${chapterId}` : which;
     const renderRow = (i) => {
       const msg = msgs[i], prevMsg = msgs[i + 1], nextMsg = msgs[i - 1];
       const real = isArchAdmin && msg.userId ? allUsersMap[msg.userId] : null;
@@ -306,6 +309,7 @@ export function BoardPage({ username, currentUser, mobileScreen, onHasChapter, s
           fullOpen={showFullPicker === msg.id}
           closing={showFullPicker === msg.id && pickerClosing}
           tooltip={reactionTooltip?.id === msg.id ? reactionTooltip.emoji : null}
+          egg={isEgg(msg.text) ? eggChat : undefined}
           act={act} />
       );
     };

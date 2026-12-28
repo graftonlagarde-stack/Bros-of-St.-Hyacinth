@@ -103,8 +103,14 @@ Each line is checked against the rebuild before it is called done.
 - D8 Sign-in limits, resend limits, token versions, refused leaked keys, escaping, link-preview address blocking, upload ownership.
 - D9 Serves /public and /build; anything else gets build/index.html. The build folder must stay named `build`.
 
+## Easter egg: "just do it"
+- Shia LaBeouf as a hologram in the figure's place, on every page with a figure. src/lib/egg.js decides when, src/scene/shia.js draws him, easterEgg.js (server) remembers who has had which message. Films: public/shia (WebM; .mov for Safari), fetched only when he is called, at their own volume.
+- Five quick presses on the figure bring him for that person alone. A chat message saying only "just do it" brings him for everyone in that chat the first time it is on their screen, once per account, the same film for all.
+- Each new such message cuts in with another film; people who open the chat later get one visit, for the newest. A run from one person buzzes phones once a minute but still counts as unread.
+- A press on him or Escape sends him away, and he stays out of that chat for five minutes. Never during a call (he comes after it). The Bible pauses while he speaks. If the browser blocks sound he waits for the first press.
+
 ## Files nobody uses today
-- public/1.webm to 6.webm and every .mov in Pre-Render: no code refers to them (Safari uses the GLB files).
+- Every .mov in Pre-Render: no code refers to them (Safari uses the GLB files).
 
 ## How the figure videos were made (measured by matching frames)
 - Each figure video is one of the small GLB models: pure cyan (#00ffff) wireframe, 35 mm-type lens (distance 802.6, view height 825, centred at 143.4 in the app's own units), video frame n = clip frame n+1.

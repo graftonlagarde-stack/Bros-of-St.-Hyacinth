@@ -4,12 +4,13 @@ import { AvatarPhoto } from "../../components/Avatar";
 import { FullPicker, QuickBar } from "./EmojiPickers";
 import { LinkPreview, extractUrls } from "./LinkPreview";
 import { Preview, VideoPlayer } from "./media";
+import { EggSpot } from "./EggSpot";
 
 // One chat message. It redraws only when something about this message changes:
 // typing, new messages and other people's hover menus never touch it.
 // `act` is a fixed set of actions from the chat page; everything else is plain data.
 export const MessageRow = memo(function MessageRow({
-  msg, isMe, grouped, isLastInGroup, when, username, isMobile, canDelete, realName, hover, barOpen, fullOpen, closing, tooltip, act,
+  msg, isMe, grouped, isLastInGroup, when, username, isMobile, canDelete, realName, hover, barOpen, fullOpen, closing, tooltip, egg, act,
 }) {
   const pressTimer = useRef(null);
 
@@ -102,6 +103,7 @@ export const MessageRow = memo(function MessageRow({
           transition: "border 0.15s, box-shadow 0.15s",
         }}>
           {msg.text && <div style={{whiteSpace:"pre-wrap"}}>{msg.text}</div>}
+          {egg !== undefined && <EggSpot chat={egg} id={msg.id} ts={msg.ts} />}
           {msg.text && extractUrls(msg.text).map(url => (
             <LinkPreview key={url} url={url} />
           ))}
