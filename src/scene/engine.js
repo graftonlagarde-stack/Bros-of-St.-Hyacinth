@@ -103,7 +103,7 @@ export function createScene(root) {
     last = now - ((now - last) % FRAME_MS);
     for (const k in actors) {
       const a = actors[k];
-      if (shia?.who === a) shia.draw(now); // the figure rests meanwhile
+      if (shia?.who === a && shia.here) shia.draw(now); // the figure rests meanwhile
       else if (a.showing || a.goneAt) a.impl.draw(now);
     }
   };
@@ -148,20 +148,25 @@ export function createScene(root) {
   return {
     // ── The easter egg ──
     ready: () => !!actors[current]?.showing,
+    // His film is on its way: everything else is made ready, and the ring lights up
+    shiaSoon(video) {
+      const a = actors[current];
+      if (shia || !a?.showing) return;
+      shia = makeShia(a.el, video);
+      if (shia) { shia.who = a; shia.over = () => {}; }
+    },
     // His film is playing: bring him in, or cut to it if he is here already
     shia(video, clip, onGone) {
       const a = actors[current];
       if (!a?.showing) return false;
-      if (!shia) {
-        shia = makeShia(a.el, video);
-        if (!shia) return false;
-        shia.who = a; split(a);
-      }
+      this.shiaSoon(video);
+      if (!shia) return false;
+      if (!shia.here) split(a);
       shia.over = onGone; shia.film(clip, sizeOf(a), isMobile); wake();
       return true;
     },
     shiaLeaves() { shia?.leave(); },
-    shiaGone() { const who = shia?.who; sendAway(); if (who?.showing) split(who); },
+    shiaGone() { const who = shia?.here && shia.who; sendAway(); if (who?.showing) split(who); },
     // Whether a press landed on the figure (or on him)
     onFigure(x, y) {
       const a = actors[current]; if (!a?.showing) return false;

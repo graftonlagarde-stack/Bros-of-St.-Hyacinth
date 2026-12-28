@@ -506,11 +506,11 @@
   body.shia-here [data-scene] .actor.shia.shia.shia { opacity: 1 !important; } /* also over the reader, which dims the figure */
   .actor.shia > *:not(.platform):not(.shia-figure) { opacity: 0 !important; }
   .main.nav-closed ~ [data-scene] .actor.shia > .shia-figure, .main.nav-closed ~ [data-scene] .actor.shia > .platform { opacity: 1; }
-  .main .page, .chat-fade, .chat-mobile-messages { transition: opacity .45s ease; }
-  body.shia-here .main .page, body.shia-here .chat-fade, body.shia-here .chat-mobile-messages { opacity: .22; }
+  .main .page { transition: opacity .45s ease; }
+  body.shia-here .main .page { opacity: .22; } /* (never the chat: its messages stay clear to read) */
   .platform::after { content: ''; position: absolute; inset: -34%; border-radius: 50%; pointer-events: none; opacity: 0; transition: opacity .5s ease;
     background: radial-gradient(circle closest-side, rgba(150,255,170,.50), rgba(40,220,130,.26) 38%, rgba(60,255,90,.08) 70%, transparent); }
-  .actor.shia .platform::after { opacity: 1; animation: shiaGlow 1.7s ease-in-out infinite alternate; }
+  .actor.shia-soon .platform::after { opacity: 1; transition-duration: .2s; animation: shiaGlow 1.7s ease-in-out infinite alternate; }
   @keyframes shiaGlow { to { opacity: .72; } }
   .platform > div { position: absolute; inset: 0; }
   .platform svg { display: block; width: 100%; height: 100%; }

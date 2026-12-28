@@ -28,9 +28,13 @@ const resting = new Map();
 
 // ── Films ───────────────────────────────────────────────────────────────────
 const fetched = new Map();
+const address = (n) => `/shia/${n}.${needsCanvasForAlpha ? "mov" : "webm"}`;
+// The next film of a run is fetched whole while the one before it still plays, so it can cut straight in
+const whole = new Map();
 const fetchFilm = (n) => {
-  if (!fetched.has(n)) fetched.set(n, fetch(`/shia/${n}.${needsCanvasForAlpha ? "mov" : "webm"}`)
-    .then(r => { if (!r.ok) throw new Error(`film ${r.status}`); return r.blob(); }).then(b => URL.createObjectURL(b))
+  if (!fetched.has(n)) fetched.set(n, fetch(address(n))
+    .then(r => { if (!r.ok) throw new Error(`film ${r.status}`); return r.blob(); })
+    .then(b => { whole.set(n, URL.createObjectURL(b)); return whole.get(n); })
     .catch(e => { fetched.delete(n); throw e; }));
   return fetched.get(n);
 };
@@ -42,6 +46,18 @@ const getFilm = () => {
   }
   return film;
 };
+
+// Until so much of the film has come that, at the speed it is coming, the rest will be here
+// in time (the browser's own "canplaythrough" is too hopeful on a slow line: he froze in
+// mid-word). A phone may refuse to fetch ahead and sits idle: then it is played at once.
+const enough = (v) => new Promise((done) => {
+  const began = performance.now(); let idle = 0;
+  const t = setInterval(() => {
+    const waited = (performance.now() - began) / 1000, all = v.duration, have = v.buffered.length ? v.buffered.end(v.buffered.length - 1) : 0;
+    idle = v.networkState === 1 ? idle + 1 : 0;
+    if (v.error || idle > 4 || waited > 10 || (all && have > 0.4 && (all - have) * (waited / have) < all * 0.75)) { clearInterval(t); done(); }
+  }, 60);
+});
 
 // Safari lets an element make sound by itself only once it has been touched by a press
 const PRESSES = ["touchend", "click", "keydown"];
@@ -63,10 +79,11 @@ async function perform(item) {
   const mine = turn, v = getFilm();
   busy = true;
   try {
-    const url = await fetchFilm(item.film);
+    if (!now) { stage?.shiaSoon(v); onUp?.(true); } // the ring lights up at once; the Bible falls silent first
+    const ready = now ? await fetchFilm(item.film) : whole.get(item.film);
     if (mine !== turn) return;
-    if (!now) onUp?.(true); // the Bible falls silent first
-    v.src = url;
+    v.src = ready || address(item.film);
+    if (!ready) { await enough(v); if (mine !== turn) return; }
     await v.play();
     if (mine !== turn) return;
     if (!stage?.shia(v, item.film, finish)) throw new Error("nowhere to stand");
