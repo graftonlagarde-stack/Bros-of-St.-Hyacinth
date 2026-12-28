@@ -120,7 +120,7 @@ export function TopChartsPage({ username, currentUser, mobileScreen, onHasChapte
       <div className="page-sub">&ldquo;Non nobis, Domine, non nobis, sed nomini Tuo da gloriam.&rdquo;</div>
 
       {/* Two-panel carousel — slides between global (0) and chapter (-50%) on mobile */}
-      <div style={{overflow: isMobileTC ? "hidden" : "visible"}}>
+      <div className={isMobileTC ? "charts-track" : undefined}>
         <div ref={peek.track} style={{
           display: isMobileTC && membership ? "flex" : "block",
           width:   isMobileTC && membership ? "200%" : "100%",
@@ -135,8 +135,8 @@ export function TopChartsPage({ username, currentUser, mobileScreen, onHasChapte
           }}>
         <div style={{marginBottom:20}}>
           <div className="form-label" style={{marginBottom:6}}>Muscle Group</div>
-          <div style={{overflowX:"auto",WebkitOverflowScrolling:"touch",marginBottom:10,paddingBottom:4}}>
-            <div className="tab-row" style={{flexWrap:"nowrap",minWidth:"max-content"}}>
+          <div className="tab-scroll" style={{marginBottom:10}}>
+            <div className="tab-row">
               {EXERCISE_GROUPS.map(g => (
                 <div key={g} className={`tab ${chartGroup===g?"active":""}`} onClick={() => {
                   setChartGroup(g);
@@ -146,8 +146,8 @@ export function TopChartsPage({ username, currentUser, mobileScreen, onHasChapte
               ))}
             </div>
           </div>
-          <div style={{overflowX:"auto",WebkitOverflowScrolling:"touch",paddingBottom:4}}>
-            <div className="tab-row" style={{flexWrap:"nowrap",minWidth:"max-content"}}>
+          <div className="tab-scroll">
+            <div className="tab-row">
               {EXERCISES.filter(e => e.group === chartGroup).map(e => (
                 <div key={e.name} className={`tab ${chartEx===e.name?"active":""}`} onClick={() => setChartEx(e.name)}>{e.name}</div>
               ))}
@@ -255,8 +255,8 @@ export function TopChartsPage({ username, currentUser, mobileScreen, onHasChapte
         <>
         <div style={{marginBottom:20}}>
           <div className="form-label" style={{marginBottom:6}}>Muscle Group</div>
-          <div style={{overflowX:"auto",WebkitOverflowScrolling:"touch",marginBottom:10,paddingBottom:4}}>
-            <div className="tab-row" style={{flexWrap:"nowrap",minWidth:"max-content"}}>
+          <div className="tab-scroll" style={{marginBottom:10}}>
+            <div className="tab-row">
               {EXERCISE_GROUPS.map(g => (
                 <div key={g} className={`tab ${chartGroup===g?"active":""}`} onClick={() => {
                   setChartGroup(g);
@@ -266,8 +266,8 @@ export function TopChartsPage({ username, currentUser, mobileScreen, onHasChapte
               ))}
             </div>
           </div>
-          <div style={{overflowX:"auto",WebkitOverflowScrolling:"touch",paddingBottom:4}}>
-            <div className="tab-row" style={{flexWrap:"nowrap",minWidth:"max-content"}}>
+          <div className="tab-scroll">
+            <div className="tab-row">
               {EXERCISES.filter(e => e.group === chartGroup).map(e => (
                 <div key={e.name} className={`tab ${chartEx===e.name?"active":""}`} onClick={() => setChartEx(e.name)}>{e.name}</div>
               ))}

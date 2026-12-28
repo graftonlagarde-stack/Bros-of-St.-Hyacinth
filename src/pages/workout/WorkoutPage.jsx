@@ -301,8 +301,8 @@ export function WorkoutPage({ username, isNewUser }) {
 
         {/* Exercise group selector */}
         <div className="form-label" style={{marginBottom:6}}>Muscle Group</div>
-        <div style={{overflowX:"auto",WebkitOverflowScrolling:"touch",marginBottom:14,paddingBottom:4}}>
-          <div className="tab-row" style={{flexWrap:"nowrap",minWidth:"max-content"}}>
+        <div className="tab-scroll" style={{marginBottom:14}}>
+          <div className="tab-row">
             {EXERCISE_GROUPS.map(g => (
               <div key={g} className={`tab ${group===g?"active":""}`}
                 onClick={() => {
@@ -317,8 +317,8 @@ export function WorkoutPage({ username, isNewUser }) {
 
         {/* Exercise selector */}
         <div className="form-label" style={{marginBottom:6}}>Exercise</div>
-        <div style={{overflowX:"auto",WebkitOverflowScrolling:"touch",marginBottom:14,paddingBottom:4}}>
-          <div className="tab-row" style={{flexWrap:"nowrap",minWidth:"max-content"}}>
+        <div className="tab-scroll" style={{marginBottom:14}}>
+          <div className="tab-row">
             {EXERCISES.filter(e => e.group === group).map(e => (
               <div key={e.name} className={`tab ${exercise===e.name?"active":""}`}
                 onClick={() => { setExercise(e.name); setWeight(""); setReps(""); setDuration(""); setSetCount("1"); }}>
