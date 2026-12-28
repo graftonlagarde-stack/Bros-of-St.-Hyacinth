@@ -8,12 +8,12 @@
       "type": "image/x-icon"
     },
     {
-      "src": "logo192.png?v=2",
+      "src": "logo192.png?v=3",
       "type": "image/png",
       "sizes": "192x192"
     },
     {
-      "src": "logo512.png?v=2",
+      "src": "logo512.png?v=3",
       "type": "image/png",
       "sizes": "512x512"
     }
