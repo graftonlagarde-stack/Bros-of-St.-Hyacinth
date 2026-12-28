@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import DailyIframe from "@daily-co/daily-js";
 import { useIsMobile } from "../../lib/hooks";
 import { initials } from "../../lib/format";
 import { CallButton, ParticipantAudio, ParticipantBubble } from "./call";
 import { createGlass } from "./glass";
+import { useSeats } from "./places";
 
 // ─── DAILY CALL SCREEN ─────────────────────────────────────────────────────────
 export function DailyCallScreen({ roomName, roomUrl, token, meeting, meetingId, currentUser, onLeave, allUsers }) {
@@ -318,91 +319,7 @@ export function DailyCallScreen({ roomName, roomUrl, token, meeting, meetingId, 
     .filter(p => !p.local)
     .filter((p, i, arr) => arr.findIndex(x => x.session_id === p.session_id) === i);
 
-  const gridLayout = useMemo(() => {
-    const n = remotes.length;
-    if (n === 0) return { positions: [], D: 180 };
-
-    const isMob = window.innerWidth <= 768;
-    const vh = (window.visualViewport?.height || window.innerHeight);
-    const availW = window.innerWidth - 28;
-    // header ~45px + paddingBottom on grid ~96px + some breathing room
-    const availH = vh - 45 - 96 - 20;
-
-    const sq2 = Math.sqrt(2);
-    const GAP_FRAC = 0.15;
-
-    // Layouts in grid coords [a,b] for 1-9
-    const DESKTOP_LAYOUTS = {
-      1: [[0,0]],
-      2: [[1,-1],[-1,1]],
-      3: [[-1,-1],[1,-1],[0,0]],
-      4: [[0,-2],[-1,-1],[1,-1],[0,0]],
-      5: [[-2,-1],[0,-1],[2,-1],[-1,0],[1,0]],
-      6: [[-1,-1],[1,-1],[3,-1],[-2,0],[0,0],[2,0]],
-      7: [[0,-2],[2,-2],[-1,0],[1,0],[3,0],[0,2],[2,2]],
-      8: [[-2,-1],[0,-1],[2,-1],[4,-1],[-3,0],[-1,0],[1,0],[3,0]],
-      9: [[0,-2],[2,-2],[4,-2],[-1,0],[1,0],[3,0],[-2,2],[0,2],[2,2]],
-    };
-    const rot90cw = pts => pts.map(([a,b]) => [b,-a]);
-    const MOBILE_LAYOUTS = {
-      ...DESKTOP_LAYOUTS,
-      5: rot90cw(DESKTOP_LAYOUTS[5]),
-      6: rot90cw(DESKTOP_LAYOUTS[6]),
-      8: rot90cw(DESKTOP_LAYOUTS[8]),
-      9: rot90cw(DESKTOP_LAYOUTS[9]),
-    };
-
-    let layout;
-    if (n <= 9) {
-      layout = (isMob ? MOBILE_LAYOUTS : DESKTOP_LAYOUTS)[n];
-    } else {
-      // 10+ : standard grid, each row offset by 1 on diagonal
-      layout = [];
-      const cols = Math.ceil(Math.sqrt(n));
-      for (let i = 0; i < n; i++) {
-        const row = Math.floor(i / cols);
-        const col = i % cols;
-        layout.push([col * 2 + row, row]);
-      }
-    }
-
-    // Find min distance between any two points
-    let minD = Infinity;
-    for (let i = 0; i < layout.length; i++)
-      for (let j = i+1; j < layout.length; j++) {
-        const da = layout[i][0]-layout[j][0], db = layout[i][1]-layout[j][1];
-        const d = Math.sqrt(da*da+db*db);
-        if (d < minD) minD = d;
-      }
-    if (layout.length === 1) minD = 1;
-
-    const as = layout.map(p=>p[0]), bs = layout.map(p=>p[1]);
-    const spanA = Math.max(...as)-Math.min(...as);
-    const spanB = Math.max(...bs)-Math.min(...bs);
-
-    // D*(spanA*(1+GAP_FRAC)/minD + 1) = availW
-    const kA = spanA*(1+GAP_FRAC)/minD + 1;
-    const kB = spanB*(1+GAP_FRAC)/minD + 1;
-    const DfromW = availW / kA;
-    const DfromH = availH / kB;
-    const D = Math.max(40, Math.floor(Math.min(DfromW, DfromH)));
-    const U = D*(1+GAP_FRAC)/minD;
-
-    const pxPts = layout.map(([a,b]) => [a*U, b*U]);
-    const pxAs = pxPts.map(p=>p[0]), pxBs = pxPts.map(p=>p[1]);
-    const boxCX = (Math.min(...pxAs)+Math.max(...pxAs))/2;
-    const boxCY = (Math.min(...pxBs)+Math.max(...pxBs))/2;
-
-    const positions = pxPts.map(([px,py]) => ({
-      x: px - boxCX,
-      y: py - boxCY,
-    }));
-
-    const groupW = Math.max(...pxAs) - Math.min(...pxAs) + D;
-    const groupH = Math.max(...pxBs) - Math.min(...pxBs) + D;
-
-    return { positions, D, groupW, groupH };
-  }, [remotes.length, window.innerWidth, window.innerHeight]);
+  const { box: boxRef, step, list: seated } = useSeats(remotes);
 
   if (error) return (
     <div style={{position:"absolute",inset:0,display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"center",gap:16}}>
@@ -429,21 +346,12 @@ export function DailyCallScreen({ roomName, roomUrl, token, meeting, meetingId, 
         {remotes.length === 0 && joined && (
           <div style={{color:"var(--muted)",fontSize:13}}>Waiting for others to join…</div>
         )}
-        <div style={{position:"relative",width:gridLayout.groupW||0,height:gridLayout.groupH||0}}>
-          {remotes.map((p, i) => {
-            const pos = gridLayout.positions[i];
-            if (!pos) return null;
-            return (
-              <div key={p.session_id} style={{position:"absolute",
-                left: (gridLayout.groupW||0)/2 + pos.x - gridLayout.D/2,
-                top:  (gridLayout.groupH||0)/2 + pos.y - gridLayout.D/2}}>
-                <ParticipantBubble participant={p} size={gridLayout.D} isSpeaking={activeSpeaker===p.session_id} glass={glass} videoEls={videoEls} pendingTracks={pendingTracks} trackSetters={trackSetters} allUsers={allUsers} audioLevels={audioLevels} totalRemotes={remotes.length} />
-              </div>
-            );
-          })}
-          {/* Reaches a little below the group: names stand above the bubbles and push them down */}
-          {remotes.length > 0 && <canvas ref={glassRef} aria-hidden="true" style={{position:"absolute",left:0,top:0,
-            width:"100%",height:`calc(100% + ${Math.ceil(gridLayout.D*0.12)+40}px)`,zIndex:1,pointerEvents:"none"}} />}
+        <div ref={boxRef} style={{position:"absolute",inset:0}}>
+          {seated.map(({ id, p, place, gone }) => (
+            <ParticipantBubble key={id} participant={p} place={place} step={step} gone={gone} glass={glass} videoEls={videoEls} pendingTracks={pendingTracks} trackSetters={trackSetters} allUsers={allUsers} audioLevels={audioLevels} />
+          ))}
+          {seated.length > 0 && <canvas ref={glassRef} aria-hidden="true" style={{position:"absolute",left:0,top:0,
+            width:"100%",height:"calc(100% - 84px)",zIndex:1,pointerEvents:"none"}} />}
         </div>
       </div>
       {/* Local self-view pip */}

@@ -105,7 +105,7 @@ export function createGlass(canvas, onGiveUp) {
   const uCrop = gl.getUniformLocation(prog, "crop"), uDrift = gl.getUniformLocation(prog, "drift"), uDot = gl.getUniformLocation(prog, "dot1");
 
   const bubbles = new Map();
-  let raf = 0, last = 0, over = false, dirty = true, seen = false, measuredAt = -1e9, still = false;
+  let raf = 0, last = 0, over = false, dirty = true, seen = false, measuredAt = -1e9, still = false, movingTill = performance.now() + 700;
 
   const texture = () => {
     const t = gl.createTexture();
@@ -174,9 +174,11 @@ export function createGlass(canvas, onGiveUp) {
   const tick = (now) => {
     raf = requestAnimationFrame(tick);
     frames++;
-    if (now - last < FRAME_MS - 2) return;
+    const moving = now < movingTill;
+    if (!moving && now - last < FRAME_MS - 2) return;
     last = now;
-    if (now - measuredAt > 500) measure(now);
+    if (moving || now - measuredAt > 500) measure(now);
+    if (moving) measuredAt = -1e9;
     if (!seen || !bubbles.size) { since = 0; return; }
     const t0 = performance.now();
     try {
@@ -220,6 +222,8 @@ export function createGlass(canvas, onGiveUp) {
       }
       measuredAt = -1e9; dirty = true;
     },
+    // The bubbles are gliding: follow them on every frame until they are there
+    move(ms) { movingTill = Math.max(movingTill, performance.now() + ms + 50); },
     remove(id) {
       const b = bubbles.get(id);
       if (!b) return;

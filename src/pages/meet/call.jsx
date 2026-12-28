@@ -1,5 +1,8 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { initials } from "../../lib/format";
+import { LEAVE_MS } from "./places";
+
+const GLIDE_MS = 550;
 
 export function CallButton({ active, danger, onClick, label, icon, extraClass }) {
   return (
@@ -63,7 +66,8 @@ export function ParticipantAudio({ participant, audioLevels, totalRemotes }) {
   return <audio ref={audioRef} autoPlay playsInline style={{display:"none"}} />;
 }
 
-export function ParticipantBubble({ participant, size, isSpeaking, glass, videoEls, pendingTracks, trackSetters, allUsers, audioLevels, totalRemotes }) {
+export function ParticipantBubble({ participant, place, step, gone, glass, videoEls, pendingTracks, trackSetters, allUsers, audioLevels }) {
+  const size       = place.D;
   const sid        = participant.session_id;
   const track      = participant.tracks?.video?.persistentTrack;
   const videoState = participant.tracks?.video?.state;
@@ -124,7 +128,7 @@ export function ParticipantBubble({ participant, size, isSpeaking, glass, videoE
   useEffect(() => {
     if (!glass) return;
     glass.set(sid, { box: boxRef.current, video: showVideo ? videoEls[sid] : null, photo: avatarUrl, letters: initials(name) });
-  }, [glass, sid, showVideo, avatarUrl, name, size]);
+  }, [glass, sid, showVideo, avatarUrl, name, size, place.x, place.y]);
   useEffect(() => () => glass?.remove(sid), [glass, sid]);
 
   // Reticle sizing — slightly outside the bubble
@@ -137,7 +141,6 @@ export function ParticipantBubble({ participant, size, isSpeaking, glass, videoE
   const waveSharpRef = useRef(null);
   const waveCoreRef  = useRef(null);
   const rafRef       = useRef(null);
-  const useReactive  = totalRemotes <= 6;
   const N_POINTS     = 128; // more points = more peak detail
 
   useEffect(() => {
@@ -153,6 +156,7 @@ export function ParticipantBubble({ participant, size, isSpeaking, glass, videoE
       const entry    = audioLevels[sid];
       const waveform = entry?.waveform;
       let pathD = '';
+      const k = sizeNow() / size;   // the ring grows and shrinks with its bubble
 
       for (let i = 0; i < N_POINTS; i++) {
         const angle = (i / N_POINTS) * 2 * Math.PI - Math.PI / 2;
@@ -162,8 +166,8 @@ export function ParticipantBubble({ participant, size, isSpeaking, glass, videoE
           const v = (waveform[wIdx] - 128) / 128; // -1..1 centered
           r = baseR + v * maxDisp;
         }
-        const x = svgCx + r * Math.cos(angle);
-        const y = svgCx + r * Math.sin(angle);
+        const x = svgCx + r * k * Math.cos(angle);
+        const y = svgCx + r * k * Math.sin(angle);
         pathD += i === 0 ? `M${x.toFixed(1)},${y.toFixed(1)}` : `L${x.toFixed(1)},${y.toFixed(1)}`;
       }
       pathD += 'Z';
@@ -178,7 +182,35 @@ export function ParticipantBubble({ participant, size, isSpeaking, glass, videoE
       destroyed = true;
       cancelAnimationFrame(rafRef.current);
     };
-  }, [sid, size, svgSize, pad, useReactive]);
+  }, [sid, size, svgSize, pad]);
+
+  // Glide to a new place, grow in, or shrink away. The parts move one by one: a moving box around
+  // them all would cut the glow off at the edge of the call.
+  const seatRef = useRef(null), glowBoxRef = useRef(null), glowRef = useRef(null), nameRef = useRef(null);
+  const move = useRef({ to: null, from: null, step: 0, run: [] }).current;
+  const seenAt = (k) => move.from[k] + (move.to[k] - move.from[k]) * (move.run[0]?.effect.getComputedTiming().progress ?? 1);
+  const sizeNow = () => (move.run.length ? seenAt("D") : size);
+  useLayoutEffect(() => {
+    const now = { x: place.x, y: place.y, D: size };
+    const same = move.to && ["x", "y", "D"].every((k) => move.to[k] === now[k]);
+    if (same && !gone) { move.step = step; return; }
+    // where it can be seen at this moment, even halfway through a move
+    const from = move.to ? { x: seenAt("x"), y: seenAt("y"), D: seenAt("D") } : { ...now, D: size * 0.15 };
+    const to = gone ? { ...from, D: size * 0.02 } : now;
+    move.run.forEach((a) => a.cancel());
+    const fresh = move.step !== step || gone;   // someone came or left; a resized window just follows
+    move.from = from; move.to = to; move.step = step; move.run = [];
+    if (!fresh || !seatRef.current.animate || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const how = { duration: gone ? LEAVE_MS + 100 : GLIDE_MS, easing: "cubic-bezier(.3,.9,.3,1)", fill: gone ? "forwards" : "none" };
+    const go = (el, frame) => { if (el) move.run.push(el.animate([frame(from), frame(to)], how)); };
+    const px = (n) => `${n}px`, scaled = (p) => ({ transform: `scale(${p.D / size})` });
+    go(seatRef.current, (p) => ({ left: px(p.x), top: px(p.y) }));
+    go(boxRef.current, scaled);
+    go(glowBoxRef.current, (p) => ({ left: px((svgSize - p.D) / 2), top: px((svgSize - p.D) / 2) }));
+    go(glowRef.current, (p) => ({ width: px(p.D), height: px(p.D), opacity: p.D < size * 0.3 ? 0 : 1 }));
+    go(nameRef.current, (p) => ({ transform: `translateY(${(size - p.D) * 0.56}px)`, opacity: p.D < size * 0.3 ? 0 : 1 }));
+    glass?.move(how.duration);
+  }, [place.x, place.y, size, step, gone]);
 
   const glowSize1 = Math.round(size * 0.2);
   const glowSize2 = Math.round(size * 0.6);
@@ -186,8 +218,8 @@ export function ParticipantBubble({ participant, size, isSpeaking, glass, videoE
   const glow = `0 0 ${glowSize1}px rgba(136,255,0,0.9), 0 0 ${glowSize2}px rgba(136,255,0,0.5), 0 0 ${glowSize3}px rgba(136,255,0,0.2)`;
 
   return (
-    <div style={{display:"flex",flexDirection:"column-reverse",alignItems:"center",gap:6,width:size,alignSelf:"center"}}>
-      <div style={{position:"relative",width:svgSize,height:svgSize,display:"flex",alignItems:"center",justifyContent:"center"}}>
+    <div ref={seatRef} style={{position:"absolute",left:place.x,top:place.y,width:0,height:0}}>
+      <div style={{position:"absolute",left:-svgSize/2,top:-svgSize/2,width:svgSize,height:svgSize,display:"flex",alignItems:"center",justifyContent:"center"}}>
         {/* Waveform ring — no static circle, just the live waveform layers */}
         <svg width={svgSize} height={svgSize} style={{position:"absolute",inset:0,pointerEvents:"none",overflow:"visible"}}>
           <defs>
@@ -220,8 +252,8 @@ export function ParticipantBubble({ participant, size, isSpeaking, glass, videoE
             top/left keeps it exactly where the bubble is (centred like it) while letting it
             reach past the call area, so it fades out instead of stopping at the side panels.
             (The box around it holds the place: Safari forgets to centre it when a camera comes on.) */}
-        <div aria-hidden="true" style={{position:"absolute",left:pad,top:pad,width:size,height:size,pointerEvents:"none"}}>
-          <div style={{position:"fixed",width:size,height:size,borderRadius:"50%",
+        <div ref={glowBoxRef} aria-hidden="true" style={{position:"absolute",left:pad,top:pad,width:size,height:size,pointerEvents:"none"}}>
+          <div ref={glowRef} style={{position:"fixed",width:size,height:size,borderRadius:"50%",
             boxShadow:glow,transition:"box-shadow 0.4s ease"}} />
         </div>
         {/* Bubble itself */}
@@ -239,9 +271,9 @@ export function ParticipantBubble({ participant, size, isSpeaking, glass, videoE
           <div className="glass-rim" />
         </div>
       </div>
-      <div style={{fontSize:10,fontFamily:"'Orbitron',sans-serif",letterSpacing:1,
+      <div ref={nameRef} style={{fontSize:size<130?9:10,fontFamily:"'Orbitron',sans-serif",letterSpacing:1,
         color:"var(--accent)",transition:"color 0.3s ease",
-        position:"relative",zIndex:2,textAlign:"center",maxWidth:size,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>
+        position:"absolute",left:-size/2,width:size,bottom:svgSize/2+(size<130?1:6),zIndex:2,textAlign:"center",maxWidth:size,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>
         {name.split(" ")[0].toUpperCase()}
       </div>
     </div>
