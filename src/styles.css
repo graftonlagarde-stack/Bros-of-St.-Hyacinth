@@ -481,6 +481,18 @@
     width: 540px; height: 540px; z-index: 1; pointer-events: none;
   }
 
+  /* The orb's light while the Bible plays (scene/coronaLight.js): around the orb, and, where the
+     menu begins, beneath the menu. One fades into the other. */
+  .corona { position: absolute; left: -165px; top: -165px; width: 550px; height: 550px; pointer-events: none; }
+  .corona.front { z-index: 3; }
+  .corona-under { position: absolute; left: -60px; top: calc(50% - 25.5px); width: 220px; height: 220px; transform: translateY(-50%); z-index: 2; pointer-events: none; }
+  .sidebar.nav-collapsed .corona-under { visibility: hidden; }
+  @media (max-width: 768px) { .corona-under { display: none; } }
+  @media (min-width: 769px) {
+    .sidebar:not(.nav-collapsed) .corona.front { -webkit-mask: linear-gradient(90deg, #000 359px, transparent 395px); mask: linear-gradient(90deg, #000 359px, transparent 395px); }
+    .corona-under .corona { -webkit-mask: linear-gradient(90deg, transparent 359px, #000 395px); mask: linear-gradient(90deg, transparent 359px, #000 395px); }
+  }
+
   /* Hologram platform under the figures (scene/platform.js) */
   .platform { position: absolute; z-index: 0; }
   .platform > div { position: absolute; inset: 0; }

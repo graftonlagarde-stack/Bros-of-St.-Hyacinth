@@ -8,6 +8,7 @@ import { bodyWeightScroll } from "./lib/exercises";
 import { PERMANENT_TRACKS } from "./pages/bible/tracks";
 import { refreshLinks, clearLinks } from "./pages/bible/links";
 import { PlayerBar } from "./player/PlayerBar";
+import { Corona } from "./scene/Corona";
 import { Floor } from "./scene/Floor";
 import { Orb, OrbDial } from "./scene/Orb";
 import { Scene } from "./scene/Scene";
@@ -315,6 +316,7 @@ export default function App() {
         </div>
         <Scene figure={page === "meet" && inCall ? null : FIGURES[page] ?? null} isMobile={isMobile} />
       </div>
+      {currentTrack && !isNewUser && <Corona orb={orbWrapRef} track={currentTrack} playing={isPlaying} />}
       {currentTrack && !isNewUser && <PlayerBar track={currentTrack} isPlaying={isPlaying} setIsPlaying={setIsPlaying} tracks={PERMANENT_TRACKS} setTrack={setCurrentTrack} navExpanded={navExpanded} isMobile={isMobile} reading={!!reading && !reading.leaving && page === "audio"} />}
     </>
   );
