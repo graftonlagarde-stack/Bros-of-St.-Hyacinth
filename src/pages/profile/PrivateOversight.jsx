@@ -24,7 +24,7 @@ export function PrivateOversight({ cardStyle, sectionTitle }) {
   };
   if (!data && !error) return null;
   return (
-    <div style={cardStyle}>
+    <div id="pf-reports" style={cardStyle}>
       {sectionTitle("Arch-Admin: Private Chats")}
       {error && <div style={{ color: "#ff4455", fontSize: 12, marginBottom: 8 }}>{error}</div>}
       {data?.reports.length > 0 && <div style={{ marginBottom: 24 }}>

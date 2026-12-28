@@ -4,6 +4,7 @@ import { API_BASE, api } from "../../lib/api";
 import { AvatarInitials, AvatarPhoto } from "../../components/Avatar";
 import { AvatarUpload } from "./AvatarUpload";
 import { ChatAliasSection } from "./ChatAliasSection";
+import { bringIntoView } from "../../lib/go";
 import { ask } from "../../components/Ask";
 import { AdminSection } from "./AdminSection";
 import { PrivateOversight } from "./PrivateOversight";
@@ -11,13 +12,20 @@ import { ProposalCard, StartChapter } from "./ChapterProposals";
 import { SetHistory } from "../workout/SetHistory";
 import PageTitle from "../../components/PageTitle";
 
-export function ProfilePage({ user, onDeleted, onLogout, onAvatarUpdate, onAliasUpdate, onUserUpdate }) {
+export function ProfilePage({ user, onDeleted, onLogout, onAvatarUpdate, onAliasUpdate, onUserUpdate, go }) {
   const isMobile = useIsMobile();
   const isArchAdmin = user.role === "arch_admin";
   const isAdmin = user.role === "arch_admin" || user.role === "admin";
   const isNewUser = user.role === "new_user";
   const hasChat = !isNewUser && (user.pages ?? ["boards"]).includes("boards");
   const [logsOf, setLogsOf] = useState(null); // the brother whose sets an admin is correcting
+
+  // A pressed notification: the section it is about, or the whole part it would be in
+  useEffect(() => {
+    const at = { members: ["#pf-pending", "#pf-members"], requests: ["#pf-requests", "#pf-chapter"], proposals: ["#pf-chapters"],
+      reports: ["#pf-reports"], chapter: ["#pf-chapter"] }[go?.part];
+    return at && bringIntoView(at);
+  }, [go?.no]);
 
   // Account section state
   const [deleteStep, setDeleteStep] = useState(false);
@@ -317,7 +325,7 @@ export function ProfilePage({ user, onDeleted, onLogout, onAvatarUpdate, onAlias
       </div>
 
       {/* ── Section 2: Chapter ── */}
-      <div style={cardStyle}>
+      <div id="pf-chapter" style={cardStyle}>
         <div style={{position:"absolute",top:0,left:0,right:0,height:1,
           background:"linear-gradient(90deg,#00ffcc,#88ff00)",backgroundSize:"300% 100%",
           opacity:0.4,animation:"sheen 3s var(--soft-steps) infinite"}} />
@@ -437,7 +445,7 @@ export function ProfilePage({ user, onDeleted, onLogout, onAvatarUpdate, onAlias
 
             {/* Pending requests — chapter admin only */}
             {membership.role==="admin" && requests.length > 0 && (
-              <div style={{marginTop:20}}>
+              <div id="pf-requests" style={{marginTop:20,scrollMarginTop:70}}>
                 <div style={{fontFamily:"'Orbitron',sans-serif",fontSize:10,letterSpacing:2,
                   color:"var(--muted)",marginBottom:10}}>PENDING REQUESTS</div>
                 {requests.map(r => (
@@ -471,7 +479,7 @@ export function ProfilePage({ user, onDeleted, onLogout, onAvatarUpdate, onAlias
 
       {/* ── Section 4: Arch-Admin Chapter Management ── */}
       {isArchAdmin && (
-        <div style={cardStyle}>
+        <div id="pf-chapters" style={cardStyle}>
           <div style={{position:"absolute",top:0,left:0,right:0,height:1,
             background:"linear-gradient(90deg,#ffaa00,#ff6600)",backgroundSize:"300% 100%",
             opacity:0.5,animation:"sheen 2s var(--soft-steps) infinite"}} />

@@ -33,7 +33,7 @@ function useChunks() {
 }
 
 // ─── BOARD PAGE ───────────────────────────────────────────────────────────────
-export function BoardPage({ username, currentUser, mobileScreen, onHasChapter, shown }) {
+export function BoardPage({ username, currentUser, mobileScreen, onHasChapter, shown, go }) {
   const isMobile = useIsMobile();
   // On mobile, chatTab is derived directly from mobileScreen to avoid render-cycle lag.
   // On desktop, it's driven by the internal tab buttons via chatTabInternal.
@@ -125,6 +125,15 @@ export function BoardPage({ username, currentUser, mobileScreen, onHasChapter, s
       setAllUsersMap(map);
     }).catch(() => {});
   }, [isArchAdmin]);
+
+  // A pressed notification: to its chat (App.jsx turns the phone's page itself)
+  useEffect(() => {
+    if (!go) return;
+    const [tab, id] = go.part.split("-");
+    setChatTab(tab); setLightbox(null); setEmojiPickerFor(null); setShowFullPicker(null);
+    if (tab === "private") { priv.show(Number(id)); priv.refresh().catch(() => {}); }
+    else (tab === "chapter" ? chapter : global).check?.();
+  }, [go?.no]);
 
   const [lightboxFor, setLightbox] = useState(null); // { src, type } — fullscreen viewer
   const [draft] = useState(createDraft);

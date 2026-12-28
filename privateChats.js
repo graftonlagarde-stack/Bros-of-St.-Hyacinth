@@ -177,7 +177,7 @@ module.exports = function privateChats({ app, db, guards, archOnly, sendPushToUs
       WHERE m.user_id = $1)
     WHERE user_id = $1 AND type = 'private-chat'`, [userId]);
   const tell = (userId, title, body, chatId, hush = false) =>
-    sendPushToUser(userId, { title, body: body.slice(0, 300), tag: `private-${chatId}`, url: "/", notifType: "private-chat", quiet: hush });
+    sendPushToUser(userId, { title, body: body.slice(0, 300), tag: `private-${chatId}`, url: `/?go=chat/private-${chatId}`, notifType: "private-chat", quiet: hush });
   const others = async (q, chatId, me) => (await q(`
     SELECT m.user_id FROM private_members m JOIN users u ON u.id = m.user_id
     WHERE m.chat_id = $1 AND m.user_id <> $2 AND ${FULL}`, [chatId, me])).map(r => r.user_id);
@@ -480,7 +480,7 @@ module.exports = function privateChats({ app, db, guards, archOnly, sendPushToUs
     const still = emoji != null && m.user_id !== me && (await others(q, chat.id, me)).includes(m.user_id);
     const mine = still && await nameOf(q, me);
     return async () => {
-      if (still) sendPushToUser(m.user_id, { title: chat.pair ? mine : chat.name, body: `${mine} reacted ${emoji} to your message`, tag: "bsh-reaction", url: "/", notifType: "reaction" });
+      if (still) sendPushToUser(m.user_id, { title: chat.pair ? mine : chat.name, body: `${mine} reacted ${emoji} to your message`, tag: "bsh-reaction", url: `/?go=chat/private-${chat.id}`, notifType: "reaction" });
       return { reactions: (await reactionsOf([m.id]))[m.id] || {} };
     };
   }), tapping);
@@ -512,7 +512,7 @@ module.exports = function privateChats({ app, db, guards, archOnly, sendPushToUs
       ON CONFLICT DO NOTHING`, [chat.id, chat.pair ? "Direct chat" : chat.name, m.id, me, Date.now(),
       JSON.stringify(rows.reverse().map(r => ({ author: r.name, ts: Number(r.ts), text: r.text, reported: r.id === m.id })))]);
     const arch = await q("SELECT id FROM users WHERE role = 'arch_admin' AND id <> $1", [me]);
-    return () => { for (const a of arch) sendPushToUser(a.id, { title: "Bros of St. Hyacinth", body: "A private message was reported. See it on your profile.", tag: "private-report", url: "/", notifType: "chapter-membership" }); };
+    return () => { for (const a of arch) sendPushToUser(a.id, { title: "Bros of St. Hyacinth", body: "A private message was reported. See it on your profile.", tag: "private-report", url: "/?go=profile/reports", notifType: "chapter-membership" }); };
   }), slow(20, 60, "Too many reports in a short time. Please try again later."));
 
   // ── The arch-admin ──────────────────────────────────────────────────────────

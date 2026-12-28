@@ -1330,7 +1330,7 @@ app.get("/api/auth/verify-email", async (req, res) => {
           title: "New member awaiting approval",
           body:  `${newName} just joined and needs to be approved.`,
           tag:   `new-member-${user.id}`,
-          url:   "/",
+          url:   "/?go=profile/members",
           notifType: "new-member",
         });
       }
@@ -1386,7 +1386,7 @@ app.post("/api/near-chapter", requireAuth, async (req, res) => {
         title: "New member awaiting approval",
         body:  `${displayName(me[0])} picked ${chapter.name} as the nearest chapter and needs to be approved.`,
         tag:   `new-member-${req.userId}`,
-        url:   "/",
+        url:   "/?go=profile/members",
         notifType: "new-member",
       });
     }
@@ -2229,6 +2229,7 @@ function isPushEndpoint(endpoint) {
 }
 const pushAgent = new https.Agent({ lookup: safeLookup });
 
+// payload.url names the place pressing it opens, "/?go=…" (see src/lib/go.js)
 async function sendPushToUser(userId, payload) {
   if (!process.env.VAPID_PUBLIC_KEY || !process.env.VAPID_PRIVATE_KEY) return;
   try {
@@ -2677,7 +2678,7 @@ app.post("/api/board/messages", requireAuth, requireAllPages, async (req, res) =
         title: "Bros of St. Hyacinth",
         body:  pushBody,
         tag:   "bsh-message",
-        url:   "/",
+        url:   "/?go=chat/global",
         notifType: "global-chat",
       });
     }
@@ -2773,7 +2774,7 @@ app.post("/api/board/reactions", requireAuth, requireMember, requireAllPages, as
           title: "Bros of St. Hyacinth",
           body:  `${name} reacted ${emoji} to your message`,
           tag:   "bsh-reaction",
-          url:   "/",
+          url:   `/?go=chat/${chapterId ? "chapter" : "global"}`,
           notifType: "reaction",
         });
       }
@@ -3083,6 +3084,7 @@ app.post("/api/chapters/:id/admin", requireAuth, requireAdmin, async (req, res) 
     sendPushToUser(Number(userId), {
       title: "Chapter Admin",
       body: "You have been appointed as a chapter admin.",
+      url: "/?go=profile/chapter",
       notifType: "chapter-membership",
     });
     if (handover) {
@@ -3092,6 +3094,7 @@ app.post("/api/chapters/:id/admin", requireAuth, requireAdmin, async (req, res) 
       if (n[0]) for (const a of archAdmins) sendPushToUser(a.id, {
         title: "New Chapter Admin",
         body: `${n[0].af} ${n[0].al} has made ${n[0].bf} ${n[0].bl} the admin of ${n[0].name}.`,
+        url: "/?go=profile/proposals",
         notifType: "chapter-membership",
       });
     }
@@ -3166,6 +3169,7 @@ app.post("/api/chapters/:id/join", requireAuth, async (req, res) => {
       sendPushToUser(a.user_id, {
         title: "New Join Request",
         body: `${name} has requested to join your chapter.`,
+        url: "/?go=profile/requests",
         notifType: "chapter-membership",
       });
     }
@@ -3176,6 +3180,7 @@ app.post("/api/chapters/:id/join", requireAuth, async (req, res) => {
         sendPushToUser(aa.id, {
           title: "New Join Request",
           body: `${name} requested to join ${cRows[0].name} (no admin assigned).`,
+          url: "/?go=profile/proposals",
           notifType: "chapter-membership",
         });
       }
@@ -3233,6 +3238,7 @@ app.post("/api/chapter-proposals", requireAuth, requireMember, requireAllPages, 
     for (const a of archAdmins) sendPushToUser(a.id, {
       title: "New Chapter Request",
       body: `${me[0].first_name} ${me[0].last_name} has asked to start ${asked.name}.`,
+      url: "/?go=profile/proposals",
       notifType: "chapter-membership",
     });
     res.json({ ok: true });
@@ -3310,6 +3316,7 @@ app.patch("/api/chapter-proposals/:userId", requireAuth, requireArchAdmin, async
     sendPushToUser(userId, {
       title: action === "approve" ? "Chapter Approved" : "Chapter Request Declined",
       body: action === "approve" ? `${name} has been created, and you are its admin.` : `Your request to start ${name} was not approved.`,
+      url: "/?go=profile/chapter",
       notifType: "chapter-membership",
     });
     res.json({ ok: true });
@@ -3373,6 +3380,7 @@ app.patch("/api/chapters/:id/requests/:userId", requireAuth, async (req, res) =>
       body: action === "approve"
         ? `You have been approved to join ${cRows[0]?.name}.`
         : `Your request to join ${cRows[0]?.name} was not approved.`,
+      url: "/?go=profile/chapter",
       notifType: "chapter-membership",
     });
     res.json({ ok: true });
@@ -3627,6 +3635,7 @@ app.post("/api/chapters/:id/messages", requireAuth, requireAllPages, async (req,
         title: displayName(user),
         body: text?.trim() || "Sent an attachment",
         tag: `chapter-${chapterId}`,
+        url: "/?go=chat/chapter",
         notifType: "chapter-chat",
       });
     }
@@ -3742,7 +3751,7 @@ app.post("/api/meetings", requireAuth, async (req, res) => {
         ...(startNow ? { body: `${creatorName} started "${title}"` }
           : timedAlert(`${creatorName} invited you to "${title}" on `, scheduledAt, timeZone)),
         tag:   `meeting-invite-${meeting.id}`,
-        url:   "/",
+        url:   `/?go=meet/${meeting.id}`,
         notifType: "meeting",
       });
     }
@@ -3860,7 +3869,7 @@ app.patch("/api/meetings/:id", requireAuth, async (req, res) => {
 
     const { rows: me } = await db.query("SELECT * FROM users WHERE id = $1", [req.userId]);
     const isNew = new Set(added.map(r => Number(r.user_id)));
-    const push = (uid, title, text) => sendPushToUser(uid, { title, ...text, tag: `meeting-invite-${old.id}`, url: "/", notifType: "meeting" });
+    const push = (uid, title, text) => sendPushToUser(uid, { title, ...text, tag: `meeting-invite-${old.id}`, url: `/?go=meet/${old.id}`, notifType: "meeting" });
     for (const uid of ids) {
       if (isNew.has(uid)) push(uid, "Meeting Invitation", timedAlert(`${displayName(me[0])} invited you to "${name}" on `, scheduledAt, timeZone));
       else if (moved)     push(uid, "Meeting Moved", timedAlert(`"${name}" is now on `, scheduledAt, timeZone));
@@ -3907,7 +3916,7 @@ app.delete("/api/meetings/:id", requireAuth, async (req, res) => {
         title: "Meeting Cancelled",
         body:  `"${meeting.title}" has been cancelled`,
         tag:   `meeting-cancel-${meeting.id}`,
-        url:   "/",
+        url:   "/?go=meet",
         notifType: "meeting",
       });
     }
@@ -4060,7 +4069,7 @@ setInterval(async () => {
         title: "Meeting Starting Soon",
         body:  `"${row.title}" starts in 15 minutes`,
         tag:   `meeting-reminder-${row.meeting_id}`,
-        url:   "/",
+        url:   `/?go=meet/${row.meeting_id}`,
         notifType: "meeting",
       });
       await db.query(

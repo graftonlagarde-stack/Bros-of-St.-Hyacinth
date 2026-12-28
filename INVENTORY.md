@@ -103,6 +103,9 @@ Each line is checked against the rebuild before it is called done.
 - D8 Sign-in limits, resend limits, token versions, refused leaked keys, escaping, link-preview address blocking, upload ownership.
 - D9 Serves /public and /build; anything else gets build/index.html. The build folder must stay named `build`.
 
+## Pressing a notification
+- Opens the place it is about: the global, chapter or private chat (reactions too), the call on Meet, or the section on Profile (waiting members, join requests, chapter requests, reported messages, own chapter). The server names the place in the notification's address ("/?go=..."); public/service-worker.js and src/lib/go.js take it there. A new kind of notification needs its own "go" address.
+
 ## Easter egg: "just do it"
 - Shia LaBeouf as a hologram in the figure's place, on every page with a figure. src/lib/egg.js decides when, src/scene/shia.js draws him, easterEgg.js (server) remembers who has had which message. Films: public/shia (WebM; .mov for Safari), fetched only when he is called, at their own volume.
 - Five quick presses on the figure bring him for that person alone. A chat message saying only "just do it" brings him for everyone in that chat the first time it is on their screen, once per account, the same film for all.

@@ -34,16 +34,22 @@ self.addEventListener("push", (event) => {
 
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
-  const target = event.notification.data?.url || "/";
-  event.waitUntil(
+  // The place it is about, handed over in every way there is (see src/lib/go.js)
+  const url = event.notification.data?.url || "/", at = Date.now();
+  const place = new URL(url, self.location.origin).searchParams.get("go");
+  const target = place ? `${url}&at=${at}` : url;
+  const note = place && self.caches ? self.caches.open("bsh-go")
+    .then((box) => box.put("/go", new Response(JSON.stringify({ place, at })))).catch(() => {}) : null;
+  event.waitUntil(Promise.all([
+    note,
     self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((clients) => {
       for (const client of clients) {
         if (client.url.includes(self.location.origin) && "focus" in client) {
-          client.focus();
-          return;
+          if (place) client.postMessage({ go: place, at });
+          return client.focus();
         }
       }
-      if (self.clients.openWindow) self.clients.openWindow(target);
-    })
-  );
+      if (self.clients.openWindow) return self.clients.openWindow(target);
+    }),
+  ]));
 });

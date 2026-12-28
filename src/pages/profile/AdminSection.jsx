@@ -137,7 +137,7 @@ export function AdminSection({ currentUser, cardStyle, sectionTitle, onLogs, cha
   };
 
   return (
-    <div style={{...cardStyle, borderColor:"rgba(255,204,0,0.2)"}}>
+    <div id="pf-members" style={{...cardStyle, borderColor:"rgba(255,204,0,0.2)"}}>
       <div style={{position:"absolute",top:0,left:0,right:0,height:1,
         background:"linear-gradient(90deg,#ffcc00,#88ff00,#ffcc00)",backgroundSize:"300% 100%",
         opacity:0.7,animation:"sheen 2.5s var(--soft-steps) infinite"}} />
@@ -162,7 +162,7 @@ export function AdminSection({ currentUser, cardStyle, sectionTitle, onLogs, cha
             const pending = users.filter(u => u.role === "new_user").sort(sortByLastName);
             if (pending.length === 0) return null;
             return (
-              <div style={{marginTop:20, padding:"14px 16px",
+              <div id="pf-pending" style={{marginTop:20, scrollMarginTop:70, padding:"14px 16px",
                 border:"1px solid rgba(255,136,0,0.3)", borderRadius:10,
                 background:"rgba(255,136,0,0.04)"}}>
                 <div style={{fontFamily:"'Orbitron',sans-serif",fontSize:10,letterSpacing:2,

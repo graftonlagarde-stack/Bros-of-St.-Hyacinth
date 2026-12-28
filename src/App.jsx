@@ -3,6 +3,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react
 import { AskWindow } from "./components/Ask";
 import { useIsMobile } from "./lib/hooks";
 import { forgetEgg, setEggCall, setEggPlayer } from "./lib/egg";
+import { onGo } from "./lib/go";
 import { useLiveCall } from "./lib/useLiveCall";
 import { usePushNotifications } from "./lib/push";
 import { API_BASE, api, store } from "./lib/api";
@@ -53,6 +54,7 @@ export default function App() {
   const [mobileScreen, setMobileScreen]         = useState("global"); // "global" | "chapter" | "private" — for split pages on mobile
   const [hasMobileChapter, setHasMobileChapter] = useState(false); // true when user has an approved chapter
   const [loaded, setLoaded]                     = useState(false);
+  const [go, setGo]                             = useState(null);     // the part a pressed notification is about: { no, part }
   const mainRef = useRef(null);
   const navWrapRef = useRef(null);
   const orbWrapRef = useRef(null);
@@ -139,12 +141,28 @@ export default function App() {
 
   const handleSetPage = useCallback((id) => {
     setPage(id);
+    setGo(null);
     setMobileScreen("global");
     setHasMobileChapter(false); // reset until new page reports its chapter status
     if (id === "boards") clearBadge(["global-chat", "reaction"]);
     if (id === "meet")   clearBadge(["meeting"]);
     if (id === "profile") clearBadge(["chapter-chat"]);
   }, []);
+
+  // A notification was pressed (lib/go.js): open its page, and hand the page the part it is about
+  const goTo = useRef(null);
+  goTo.current = (place) => {
+    const [name, part = ""] = place.split("/");
+    const id = name === "chat" ? "boards" : name;
+    if (id !== "profile" && (user.role === "new_user" || !(user.pages?.includes(id) ?? true))) return;
+    if (page !== id) handleSetPage(id);
+    if (id === "boards") setMobileScreen(part.split("-")[0]);
+    setPressedId(null);
+    setNavExpanded(!isMobile);
+    setGo((was) => ({ no: (was?.no ?? 0) + 1 + Date.now(), part }));
+  };
+  const signedInAs = user?.id;
+  useLayoutEffect(() => signedInAs ? onGo((place) => goTo.current(place)) : undefined, [signedInAs]);
 
   const goToWorkout = useCallback(() => { bodyWeightScroll.pending = true; handleSetPage("workout"); }, [handleSetPage]);
   const handleDeleted = useCallback(() => { api.clearToken(); clearLinks(); setUser(null); }, []);
@@ -319,7 +337,7 @@ export default function App() {
         <div ref={mainRef} className={`main${isMobile ? (navExpanded ? " nav-open" : " nav-closed") : ""}${isMobile && page === "boards" ? " chat-active" : ""}${inCall ? " in-call" : ""}`} style={{display:"flex", flexDirection:"column"}}>
           {page === "workout" && <div><WorkoutPage username={username} isNewUser={isNewUser} /></div>}
           {page === "topcharts" && !isNewUser && <div><TopChartsPage username={username} currentUser={user} mobileScreen={isMobile ? mobileScreen : null} onHasChapter={setHasMobileChapter} shown={!navExpanded} onGoToWorkout={goToWorkout} /></div>}
-          {page === "boards" && pages.includes("boards") && <div><BoardPage username={username} currentUser={user} mobileScreen={isMobile ? mobileScreen : null} onHasChapter={setHasMobileChapter} shown={!navExpanded} /></div>}
+          {page === "boards" && pages.includes("boards") && <div><BoardPage username={username} currentUser={user} mobileScreen={isMobile ? mobileScreen : null} onHasChapter={setHasMobileChapter} shown={!navExpanded} go={go} /></div>}
           {(page === "meet" || inCall) && !isNewUser && (
             <div style={{
               visibility: page === "meet" ? "visible" : "hidden",
@@ -327,12 +345,12 @@ export default function App() {
               position: page === "meet" ? "static" : "absolute",
               width: "100%", height: "100%",
             }}>
-              <MeetPage currentUser={user} onCallActive={setInCall} />
+              <MeetPage currentUser={user} onCallActive={setInCall} go={page === "meet" ? go : null} />
             </div>
           )}
           {page === "audio" && !isNewUser && <AudioPage currentTrack={currentTrack} setCurrentTrack={setCurrentTrack} isPlaying={isPlaying} setIsPlaying={setIsPlaying} reading={reading} setReading={setReading} shown={!navExpanded} />}
           {page === "rule" && pages.includes("rule") && <RulePage user={user} />}
-          {page === "profile" && <ProfilePage user={user} onDeleted={handleDeleted} onLogout={handleLogout} onAvatarUpdate={handleAvatar} onAliasUpdate={handleAlias} onUserUpdate={handleAlias} />}
+          {page === "profile" && <ProfilePage key={go?.no} go={go} user={user} onDeleted={handleDeleted} onLogout={handleLogout} onAvatarUpdate={handleAvatar} onAliasUpdate={handleAlias} onUserUpdate={handleAlias} />}
         </div>
         <Scene figure={page === "meet" && inCall ? null : FIGURES[page] ?? null} isMobile={isMobile} />
       </div>

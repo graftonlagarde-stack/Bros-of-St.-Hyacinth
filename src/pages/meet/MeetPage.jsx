@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useState } from "react";
 import { useIsMobile, usePolling } from "../../lib/hooks";
 import { api } from "../../lib/api";
+import { bringIntoView } from "../../lib/go";
 import { CallForm } from "./CallForm";
 import { DailyCallScreen } from "./DailyCallScreen";
 import PageTitle from "../../components/PageTitle";
 
-export function MeetPage({ currentUser, onCallActive }) {
+export function MeetPage({ currentUser, onCallActive, go }) {
   const isMobile = useIsMobile();
   const [meetings,    setMeetings]    = useState([]);
   const [loading,     setLoading]     = useState(true);
@@ -50,6 +51,13 @@ export function MeetPage({ currentUser, onCallActive }) {
     if (view === "call") return;
     api.getMeetings().then(setMeetings).catch(() => {});
   }, 30000);
+
+  // A pressed notification: the latest calls, and the one it is about in view
+  useEffect(() => {
+    if (!go || view === "call") return;
+    api.getMeetings().then(setMeetings).catch(() => {});
+    return go.part ? bringIntoView([`#call-${go.part}`]) : undefined;
+  }, [go?.no]);
 
   const [joinError, setJoinError] = useState("");
 
@@ -199,7 +207,7 @@ export function MeetPage({ currentUser, onCallActive }) {
         const started   = now >= m.scheduledAt;
         const declining = confirmDeclineId === m.id;
         return (
-          <div key={m.id} className="card" style={{marginBottom:12}}>
+          <div key={m.id} id={`call-${m.id}`} className="card" style={{marginBottom:12,scrollMarginTop:70}}>
             <div style={{display:"flex",justifyContent:"space-between",alignItems:"flex-start",marginBottom:8}}>
               <div>
                 <div style={{fontWeight:700,fontSize:16,marginBottom:2}}>{m.title}</div>
