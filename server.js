@@ -3777,6 +3777,42 @@ app.get("/api/meetings", requireAuth, async (req, res) => {
   }
 });
 
+// Who is in each call at this moment, according to Daily (at most about 15 seconds behind).
+// One answer serves everyone for 20 seconds, however many brothers have the site open.
+const presence = { at: 0, rooms: {}, asking: null };
+function whoIsThere() {
+  if (Date.now() - presence.at < 20000) return Promise.resolve(presence.rooms);
+  presence.asking ??= Promise.race([
+    dailyRequest("GET", "/presence"),
+    new Promise((_, fail) => setTimeout(() => fail(new Error("Daily took too long")), 5000)),
+  ]).catch(e => { console.warn("Could not ask who is on a call:", e.message); return {}; })
+    .then(rooms => { Object.assign(presence, { at: Date.now(), rooms: rooms || {}, asking: null }); return presence.rooms; });
+  return presence.asking;
+}
+
+// GET /api/meetings/live — how many brothers are on a call this person is invited to.
+// Our own count drops at once when someone presses Leave, but not when they just close the
+// page; Daily notices that. The smaller of the two is right in both cases. Daily is only
+// asked while our own count says someone is on a call.
+app.get("/api/meetings/live", requireAuth, async (req, res) => {
+  try {
+    const { rows } = await db.query(`
+      SELECT m.daily_room_name AS room, m.active_participants AS here
+      FROM meeting_invitees mi
+      JOIN meetings m ON m.id = mi.meeting_id
+      JOIN users u ON u.id = mi.user_id
+      WHERE mi.user_id = $1 AND u.role != 'new_user' AND mi.status != 'declined'
+        AND m.active_participants > 0 AND m.scheduled_at > $2
+    `, [req.userId, Date.now() - CALL_OPEN_MS]);
+    if (!rows.length || !process.env.DAILY_API_KEY) return res.json({ count: 0 });
+    const rooms = await whoIsThere();
+    res.json({ count: rows.reduce((n, r) => n + Math.min(Number(r.here), rooms[r.room]?.length || 0), 0) });
+  } catch (err) {
+    console.error("GET /api/meetings/live:", err);
+    res.status(500).json({ error: "Server error" });
+  }
+});
+
 // PATCH /api/meetings/:id — change the title, time or people (creator only)
 app.patch("/api/meetings/:id", requireAuth, async (req, res) => {
   try {

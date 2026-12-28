@@ -90,6 +90,7 @@ export const api = {
   deleteChatAliasAvatar: ()           => api.delete("/api/profile/chat-alias/avatar"),
   // Meetings
   getMeetings:        ()              => api.get("/api/meetings"),
+  getLiveCall:        ()              => api.get("/api/meetings/live"),
   createMeeting:      (body)          => api.post("/api/meetings", body),
   updateMeeting:      (id, body)      => api.request("PATCH", `/api/meetings/${id}`, body),
   rsvpMeeting:        (id, status)    => api.request("PATCH", `/api/meetings/${id}/rsvp`, { status }),

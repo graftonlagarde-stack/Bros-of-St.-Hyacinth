@@ -2,6 +2,7 @@ import { swipeLearned } from "./lib/swipePeek";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { AskWindow } from "./components/Ask";
 import { useIsMobile } from "./lib/hooks";
+import { useLiveCall } from "./lib/useLiveCall";
 import { usePushNotifications } from "./lib/push";
 import { API_BASE, api, store } from "./lib/api";
 import { bodyWeightScroll } from "./lib/exercises";
@@ -147,6 +148,7 @@ export default function App() {
   // Approved members: have the Bible recordings' temporary addresses ready before play is
   // pressed, and fresh ones when the app comes back after a long while
   const isMember = !!user && user.role !== "new_user";
+  const onCall = useLiveCall(isMember && (user.pages?.includes("meet") ?? true), inCall); // brothers on a call now
   useEffect(() => {
     if (!isMember) return;
     const refresh = () => { if (!document.hidden) refreshLinks().catch(() => {}); };
@@ -285,7 +287,10 @@ export default function App() {
                 <div key={n.id} className={`nav-item-wrap${isActive ? " active-wrap" : ""}`}
                   onTouchStart={() => { setPressedId(n.id); handleSetPage(n.id); }}
                   onClick={() => handleSetPage(n.id)}>
-                  <div className={`nav-item${isActive ? " active" : ""}`}>{n.label}</div>
+                  <div className={`nav-item${isActive ? " active" : ""}`}>
+                    {n.label}
+                    {n.id === "meet" && onCall > 0 && <span className="nav-live" role="img" aria-label={`${onCall} on a call now`}>{onCall}</span>}
+                  </div>
                 </div>
               );
             })}
@@ -316,7 +321,7 @@ export default function App() {
         </div>
         <Scene figure={page === "meet" && inCall ? null : FIGURES[page] ?? null} isMobile={isMobile} />
       </div>
-      {currentTrack && !isNewUser && <Corona orb={orbWrapRef} track={currentTrack} playing={isPlaying} />}
+      {currentTrack && !isNewUser && <Corona orb={orbWrapRef} track={currentTrack} playing={isPlaying} brothers={isMobile || isPlaying ? 0 : onCall} />}
       {currentTrack && !isNewUser && <PlayerBar track={currentTrack} isPlaying={isPlaying} setIsPlaying={setIsPlaying} tracks={PERMANENT_TRACKS} setTrack={setCurrentTrack} navExpanded={navExpanded} isMobile={isMobile} reading={!!reading && !reading.leaving && page === "audio"} />}
     </>
   );

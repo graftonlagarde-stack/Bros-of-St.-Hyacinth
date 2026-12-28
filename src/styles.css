@@ -481,7 +481,13 @@
     width: 540px; height: 540px; z-index: 1; pointer-events: none;
   }
 
-  /* The orb's light while the Bible plays (scene/coronaLight.js): around the orb, and, where the
+  /* Meet in the menu while brothers are on a call: a green light and how many */
+  .nav-live { margin-left: auto; display: inline-flex; align-items: center; gap: 8px; font-size: 12px; letter-spacing: 0; color: #b8ffd8; }
+  .nav-live::before { content: ''; width: 9px; height: 9px; border-radius: 50%; background: #00ff7a; box-shadow: 0 0 10px #00ff7a, 0 0 3px #fff8; }
+  .nav-item.active .nav-live { color: inherit; } /* as readable as the word beside it */
+  .nav-item.active .nav-live::before { background: currentColor; box-shadow: none; }
+
+  /* The orb's lights (scene/coronaLight.js): around the orb, and, where the
      menu begins, beneath the menu. One fades into the other. */
   .corona { position: absolute; left: -165px; top: -165px; width: 550px; height: 550px; pointer-events: none; }
   .corona.front { z-index: 3; }
