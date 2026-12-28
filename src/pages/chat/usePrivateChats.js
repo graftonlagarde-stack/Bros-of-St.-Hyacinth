@@ -7,6 +7,8 @@ import { useMessageList } from "./useMessageList";
 // The member's private chats and the one that is open.
 //   on: whether the Private page is the one being looked at. Nothing is asked for otherwise.
 //   listSeen: whether the list itself is on screen (a phone hides it behind an open chat)
+const SLIDE = 320; // ms, the time styles.css gives .pm-track
+
 export function usePrivateChats({ on, isMobile, inView }) {
   const [chats, setChats] = useState(null);     // null until first loaded
   const [openId, setOpenId] = useState(null);
@@ -50,7 +52,30 @@ export function usePrivateChats({ on, isMobile, inView }) {
     return drafts.current.get(id);
   };
 
-  const show = useCallback((id) => { setOpenId(id); setSheet(null); setNotice(""); }, []);
+  // On a phone, what is gone back from stays until it has slid out of sight
+  const [closing, setClosing] = useState(false);
+  const leaving = useRef(null); // { timer, done }
+  const settle = useCallback(() => { // finishes at once whatever is still sliding out
+    const l = leaving.current;
+    if (!l) return;
+    clearTimeout(l.timer); leaving.current = null; setClosing(false); l.done();
+  }, []);
+  useEffect(() => () => clearTimeout(leaving.current?.timer), []);
+  const openSheet = useCallback((name) => { settle(); setSheet(name); }, [settle]);
+  const slideThen = (done) => {
+    if (!isMobile || window.matchMedia("(prefers-reduced-motion: reduce)").matches) { done(); return; }
+    if (leaving.current) return; // already on its way
+    document.activeElement?.blur?.(); // the keyboard goes with it
+    setClosing(true);
+    leaving.current = { done, timer: setTimeout(settle, SLIDE) };
+  };
+
+  // Everyone who can be written to, at hand before "New Chat" is pressed
+  const [people, setPeople] = useState(null);
+  const loadPeople = useCallback(() => privateApi.people().then(setPeople), []);
+  useEffect(() => { if (on) loadPeople().catch(() => {}); }, [on, loadPeople]);
+
+  const show = useCallback((id) => { settle(); setOpenId(id); setSheet(null); setNotice(""); }, [settle]);
   const send = async (text) => {
     const id = openId;
     const sent = await privateApi.send(id, text);
@@ -60,12 +85,12 @@ export function usePrivateChats({ on, isMobile, inView }) {
 
   const shown = useMemo(() => chats?.map(c => c.id === openId && on ? { ...c, unread: 0 } : c) ?? null, [chats, openId, on]);
   return {
-    chats: shown, open: shown?.find(c => c.id === openId) ?? null, openId, show, sheet, setSheet, notice, setNotice,
+    chats: shown, open: shown?.find(c => c.id === openId) ?? null, openId, show, sheet, setSheet: openSheet, notice, setNotice, closing, people, loadPeople,
     list, refresh, draft: openId ? draftOf(openId) : null, send,
     // One step back: the sheet, then the chat. False when there was nothing to go back from.
     back: () => {
-      if (sheet) { setSheet(null); return true; }
-      if (openId) { setOpenId(null); quietly(); return true; }
+      if (sheet) { slideThen(() => setSheet(null)); return true; }
+      if (openId) { slideThen(() => { setOpenId(null); quietly(); }); return true; }
       return false;
     },
   };

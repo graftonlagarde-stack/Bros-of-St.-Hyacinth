@@ -763,6 +763,8 @@
     pointer-events: none;
   }
   .btn:hover::after { left: 140%; }
+  /* A press that lasts a moment must stay a press: phones would select the button's words instead */
+  button, .btn, .tab, [role="button"] { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; touch-action: manipulation; }
   .btn-primary {
     background: linear-gradient(180deg,
       rgba(0,160,110,0.95) 0%,
@@ -1538,7 +1540,8 @@
       mask-image: linear-gradient(180deg, transparent 36px, rgba(0,0,0,.1) 47px, rgba(0,0,0,.5) 60px, rgba(0,0,0,.9) 73px, #000 80px, #000 calc(100% - 28px), transparent);
     }
     .chat-mobile-root .tab-pill ~ div .chat-mobile-messages.pm-list { -webkit-mask-image: linear-gradient(180deg, transparent 36px, rgba(0,0,0,.1) 44px, rgba(0,0,0,.5) 53px, rgba(0,0,0,.9) 62px, #000 66px, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(180deg, transparent 36px, rgba(0,0,0,.1) 44px, rgba(0,0,0,.5) 53px, rgba(0,0,0,.9) 62px, #000 66px, #000 calc(100% - 28px), transparent); }
-    .pm-top ~ .chat-mobile-messages { -webkit-mask-image: linear-gradient(180deg, transparent 50px, rgba(0,0,0,.1) 62px, rgba(0,0,0,.5) 76px, rgba(0,0,0,.9) 91px, #000 98px, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(180deg, transparent 50px, rgba(0,0,0,.1) 62px, rgba(0,0,0,.5) 76px, rgba(0,0,0,.9) 91px, #000 98px, #000 calc(100% - 28px), transparent); }
+    .chat-mobile-root .tab-pill.away { opacity: 0; } .chat-mobile-root .tab-pill { transition: opacity .2s ease; }
+    .chat-mobile-root .tab-pill ~ div .pm-top ~ .chat-mobile-messages { -webkit-mask-image: linear-gradient(180deg, transparent 50px, rgba(0,0,0,.1) 62px, rgba(0,0,0,.5) 76px, rgba(0,0,0,.9) 91px, #000 98px, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(180deg, transparent 50px, rgba(0,0,0,.1) 62px, rgba(0,0,0,.5) 76px, rgba(0,0,0,.9) 91px, #000 98px, #000 calc(100% - 28px), transparent); }
 
     .page-sub { text-wrap: balance; }
     .page > .btn-primary { justify-content: center; }
@@ -1807,6 +1810,10 @@
   .pm-end { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; flex-shrink: 0; font-size: 11px; color: rgba(200,240,170,.6); }
   .pm-n { min-width: 18px; height: 18px; box-sizing: border-box; border-radius: 9px; background: #88ff00; color: #031000; font-weight: 700; font-size: 11px; display: flex; align-items: center; justify-content: center; padding: 0 5px; box-shadow: 0 0 10px rgba(136,255,0,.5); }
   .pm-two { position: relative; width: 45px; height: 45px; flex-shrink: 0; } .pm-two > * { position: absolute !important; zoom: .68; } .pm-two > :nth-child(1) { left: 0; top: 0; } .pm-two > :nth-child(2) { right: 0; bottom: 0; }
+  /* On a phone the list, the open chat and the page over it stand side by side and slide like the site's other pages */
+  .pm-track { flex: 1; min-height: 0; position: relative; transition: transform .32s cubic-bezier(.4,0,.2,1); }
+  .pm-step { position: absolute; top: 0; bottom: 0; width: 100%; display: flex; flex-direction: column; visibility: hidden; transition: visibility 0s .32s; }
+  .pm-step.here { visibility: visible; transition: none; }
   .pm-foot { flex-shrink: 0; padding: 10px 14px max(14px, env(safe-area-inset-bottom)); } .pm-foot .btn { width: 100%; justify-content: center; padding: 13px; }
   .pm-top > button { pointer-events: auto; }
   .pm-top { pointer-events: none; /* it lies over messages, which fade out beneath it */ position: absolute; top: 0; left: 0; right: 0; z-index: 20; display: flex; align-items: center; gap: 10px; padding: 12px 14px; }

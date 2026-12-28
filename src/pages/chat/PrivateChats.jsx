@@ -63,10 +63,12 @@ const Person = ({ p, sub, children }) => <>
   {children}
 </>;
 
-// Members to choose from, with a search box. `without`: those already there.
-function People({ chosen, onToggle, without }) {
-  const [people, setPeople] = useState(null), [find, setFind] = useState("");
-  useEffect(() => { privateApi.people().then(setPeople).catch(() => setPeople(false)); }, []);
+// Members to choose from, with a search box. `known`: the list as last loaded, shown at once
+// and brought up to date by `reload`. `without`: those already there.
+function People({ known, reload, chosen, onToggle, without }) {
+  const [failed, setFailed] = useState(false), [find, setFind] = useState("");
+  useEffect(() => { reload().catch(() => setFailed(true)); }, [reload]);
+  const people = known ?? (failed ? false : null);
   const words = find.trim().toLowerCase();
   const shown = (people || []).filter(p => !without?.has(p.id) && p.name.toLowerCase().includes(words));
   return <>
@@ -98,7 +100,7 @@ const useRun = () => {
   return { busy, error, run, clear: () => setError("") };
 };
 
-export function NewChat({ onBack, onStarted }) {
+export function NewChat({ people, onBack, onStarted }) {
   const [chosen, toggle] = useChosen(), [name, setName] = useState("");
   const { busy, error, run, clear } = useRun();
   const n = chosen.size, group = n > 1;
@@ -110,7 +112,7 @@ export function NewChat({ onBack, onStarted }) {
   return (
     <div className="pm-sheet">
       <div className="pm-head"><Back onClick={onBack} /><div className="pm-title">New Chat</div></div>
-      <People chosen={chosen} onToggle={id => { toggle(id); clear(); }} />
+      <People {...people} chosen={chosen} onToggle={id => { toggle(id); clear(); }} />
       {group && <>
         <div className="pm-lab">Group name</div>
         <input className="pm-in" value={name} maxLength={60} aria-label="Group name" autoComplete="off" placeholder="Name this group" onChange={e => { setName(e.target.value); clear(); }} />
@@ -129,7 +131,7 @@ const RULES = [
 ];
 
 // Everything behind an open chat's ⋯.  messages: the chat's loaded messages, to report one
-export function ChatInfo({ chat, me, messages, onBack, onChanged, onGone }) {
+export function ChatInfo({ people, chat, me, messages, onBack, onChanged, onGone }) {
   const [info, setInfo] = useState(null), [failed, setFailed] = useState(false);
   const [view, setView] = useState("main"); // main, add, report, leave
   const [menuFor, setMenuFor] = useState(null), [name, setName] = useState(null), [done, setDone] = useState("");
@@ -166,7 +168,7 @@ export function ChatInfo({ chat, me, messages, onBack, onChanged, onGone }) {
   if (view === "add") return (
     <div className="pm-sheet">
       {heading("Add Members", chat.name)}
-      <People chosen={chosen} onToggle={toggle} without={inside} />
+      <People {...people} chosen={chosen} onToggle={toggle} without={inside} />
       {says}
       <div className="pm-act"><button className="btn btn-primary" disabled={!chosen.size || busy}
         onClick={() => act(async () => { const a = await privateApi.add(id, [...chosen]); chosen.forEach(toggle); setView("main"); return a; },

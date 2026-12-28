@@ -329,8 +329,9 @@ export function BoardPage({ username, currentUser, mobileScreen, onHasChapter, s
   const newChat = <button className="btn btn-primary" onClick={() => priv.setSheet("new")}>+ NEW CHAT</button>;
   const privateList = <PrivateList chats={priv.chats} openId={isMobile ? null : priv.openId} onOpen={priv.show} notice={priv.notice} />;
   const privateHead = open && <PrivateHead chat={open} onBack={isMobile ? priv.back : null} onMore={() => priv.setSheet("info")} />;
-  const privateSheet = priv.sheet === "new" ? <NewChat onBack={priv.back} onStarted={async (id) => { await priv.refresh(); priv.show(id); }} />
-    : priv.sheet === "info" && open ? <ChatInfo key={`info-${open.id}`} chat={open} me={currentUser?.id} messages={priv.list.messages} onBack={priv.back} onChanged={priv.refresh}
+  const people = { known: priv.people, reload: priv.loadPeople };
+  const privateSheet = priv.sheet === "new" ? <NewChat people={people} onBack={priv.back} onStarted={async (id) => { await priv.refresh(); priv.show(id); }} />
+    : priv.sheet === "info" && open ? <ChatInfo key={`info-${open.id}`} people={people} chat={open} me={currentUser?.id} messages={priv.list.messages} onBack={priv.back} onChanged={priv.refresh}
         onGone={async () => { priv.show(null); await priv.refresh(); }} />
     : null;
   const privateMessages = open && (priv.list.loading && priv.list.messages.length === 0
@@ -351,6 +352,10 @@ export function BoardPage({ username, currentUser, mobileScreen, onHasChapter, s
     const tabs = ["global", ...(chapterMembership ? ["chapter"] : []), "private"];
     const panel = { width: `${100 / tabs.length}%`, flexShrink:0, display:"flex", flexDirection:"column", minHeight:0 };
     const at = Math.max(0, tabs.indexOf(chatTab));
+    // The Private page's own steps, side by side: the list, the open chat, the page over it
+    const steps = ["list", ...(open ? ["chat"] : []), ...(privateSheet ? ["sheet"] : [])];
+    const depth = Math.max(0, steps.length - 1 - (priv.closing ? 1 : 0));
+    const step = (name) => ({ className: `pm-step${steps[depth] === name ? " here" : ""}`, style: { left: `${steps.indexOf(name) * 100}%` } });
     // Each list knows its own scroller; scrollContainerRef is always the one on screen
     const setGlobalScroller  = (el) => { globalView.scroller.current = el;  if (!showChapter && !onPrivate) scrollContainerRef.current = el; };
     const setChapterScroller = (el) => { chapterView.scroller.current = el; if (showChapter)  scrollContainerRef.current = el; };
@@ -358,9 +363,8 @@ export function BoardPage({ username, currentUser, mobileScreen, onHasChapter, s
     return (
       <>
         {lightbox}
-        <div ref={chatRootRef} className={`chat-mobile-root${onPrivate && privateSheet ? " pm-covered" : ""}`}>
-          {!(onPrivate && (open || priv.sheet)) && (
-            <div className="tab-pill" ref={peek.pill}>
+        <div ref={chatRootRef} className="chat-mobile-root">
+            <div className={`tab-pill${onPrivate && depth ? " away" : ""}`} ref={peek.pill}>
               {tabs.map(tab => (
                 <div key={tab} style={{
                   width: chatTab===tab ? 18 : 6,
@@ -371,7 +375,6 @@ export function BoardPage({ username, currentUser, mobileScreen, onHasChapter, s
               ))}
               <PillScrollText label={onPrivate ? "PRIVATE" : showChapter && chapterMembership ? chapterMembership.chapter_name.toUpperCase() : "GLOBAL"} />
             </div>
-          )}
           {/* Carousel track — slides between the global, chapter and private pages */}
           <div style={{flex:1, overflow:"hidden", minHeight:0}}>
             <div ref={peek.track} style={{
@@ -407,22 +410,26 @@ export function BoardPage({ username, currentUser, mobileScreen, onHasChapter, s
                 </div>
               )}
               {/* Private panel — the list of chats, or the open one */}
-              <div style={{...panel, position:"relative"}}>
-                {open ? <>
+              <div style={{...panel, overflow:"hidden"}}>
+               <div className="pm-track" style={{ transform: `translateX(-${depth * 100}%)` }}>
+                <div {...step("list")}>
+                  <div className="chat-mobile-messages pm-list">{privateList}</div>
+                  <div className="pm-foot">{newChat}</div>
+                </div>
+                {open && <div {...step("chat")}>
                   {privateHead}
                   <div ref={setPrivateScroller} key={open.id} className="chat-mobile-messages"
                     style={{ padding: "98px 14px 20px", display: "flex", flexDirection: "column-reverse", willChange: "transform" }}>
                     {privateMessages}
                   </div>
-                </> : <>
-                  <div className="chat-mobile-messages pm-list">{privateList}</div>
-                  <div className="pm-foot">{newChat}</div>
-                </>}
+                  {onPrivate && input}
+                </div>}
+                {privateSheet && <div {...step("sheet")}>{privateSheet}</div>}
+               </div>
               </div>
             </div>
           </div>
-          {onPrivate && privateSheet}
-          {input}
+          {!onPrivate && input}
         </div>
       </>
     );
